@@ -1,3 +1,6 @@
+from typing import Any
+from typing import Dict
+
 from pymyenergi.connection import Connection
 
 from . import ZAPPI
@@ -36,7 +39,7 @@ class Zappi(BaseDevice):
 
     def __init__(self, connection: Connection, serialno, data=None) -> None:
         self.history_data = {}
-        self.boost_data = {}
+        self.boost_data: Dict[str, Any] = {}
         super().__init__(connection, serialno, data)
 
     async def refresh(self):
@@ -65,7 +68,7 @@ class Zappi(BaseDevice):
         """Return CT key names that are not none"""
         keys = {}
         for i in range(6):
-            ct = getattr(self, f"ct{i+1}")
+            ct = getattr(self, f"ct{i + 1}")
             if ct.name_as_key == "ct_none":
                 continue
             keys[ct.name_as_key] = keys.get(ct.name_as_key, 0) + 1
@@ -74,7 +77,10 @@ class Zappi(BaseDevice):
     @property
     def charge_mode(self):
         """Charge mode, one of Fast, Eco, Eco+ and Stopped"""
-        return CHARGE_MODES[self._data.get("zmo", 0)]
+        value = self._data.get("zmo", 0)
+        if type(value) is not int or not 0 <= value < len(CHARGE_MODES):
+            return "Unknown"
+        return CHARGE_MODES[value]
 
     @property
     def charge_added(self):
@@ -129,7 +135,10 @@ class Zappi(BaseDevice):
     @property
     def status(self):
         """Current status, one of Paused, Charging or Completed"""
-        return STATES[self._data.get("sta", 1)]
+        value = self._data.get("sta", 1)
+        if type(value) is not int or not 0 <= value < len(STATES):
+            return "Unknown"
+        return STATES[value]
 
     @property
     def plug_status(self):
@@ -194,7 +203,9 @@ class Zappi(BaseDevice):
     @property
     def energy_boost(self):
         """Device boosted energy from history data"""
-        return self.history_data.get("boost_total", 0)
+        return self.history_data.get(
+            "device_boosted", self.history_data.get("boost_total", 0)
+        )
 
     @property
     def energy_green(self):
@@ -331,6 +342,7 @@ class Zappi(BaseDevice):
     async def stop_charge(self):
         """Stop charge"""
         await self._connection.get(f"/cgi-zappi-mode-Z{self._serialno}-4-0-0-0000")
+        self._data["zmo"] = 4
         return True
 
     async def stop_boost(self):
@@ -350,6 +362,10 @@ class Zappi(BaseDevice):
 
     async def set_minimum_green_level(self, level):
         """Set minimum green level 0-100"""
+        if isinstance(level, str) and level.isdecimal():
+            level = int(level)
+        if type(level) is not int or not 0 <= level <= 100:
+            raise ValueError("Minimum green level must be an integer from 0 to 100")
         await self._connection.get(f"/cgi-set-min-green-Z{self._serialno}-{level}")
         # Set local data if successful
         self._data["mgl"] = level
@@ -357,12 +373,14 @@ class Zappi(BaseDevice):
 
     async def set_phase_setting(self, phase):
         """Set phase setting, can be set 1/3/auto"""
-        phasesetting_int = PHASE_SETTING.get(phase)
+        if not isinstance(phase, str) or phase not in PHASE_SETTING:
+            raise ValueError("Phase setting must be one of: 1, 3, auto")
+        phasesetting_int = PHASE_SETTING[phase]
         await self._connection.get(
             f"/cgi-zappi-phase-setting-Z{self._serialno}-{phasesetting_int}"
         )
         # Set local data if successful
-        self._data["num_phases"] = PHASES_STRINGS.get(phase)
+        self._data["phaseSetting"] = PHASES_STRINGS[phase]
         return True
 
     async def start_boost(self, amount):
