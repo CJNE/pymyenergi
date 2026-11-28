@@ -6,6 +6,7 @@ from datetime import timedelta
 from datetime import timezone
 
 from pymyenergi.connection import Connection
+from pymyenergi.exceptions import unexpected_response
 
 from . import HOUR
 from . import MINUTE
@@ -142,8 +143,14 @@ class BaseDevice(ABC):
         else:
             url = f"/cgi-jdayhour-{self.prefix}{self._serialno}-{date_from.year}-{date_from.month}-{date_from.day}-{date_from.hour}-{how_long}"
         _LOGGER.debug(f"Fetching {resolution} history data for {self.kind}")
-        data = await self._connection.get(url)
-        data = data[f"U{self.serial_number}"]
+        response = await self._connection.get(url)
+        data = (
+            response.get(f"U{self.serial_number}")
+            if isinstance(response, dict)
+            else None
+        )
+        if not isinstance(data, list):
+            raise unexpected_response(url, response)
         if raw_response:
             return data
 
