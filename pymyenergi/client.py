@@ -3,6 +3,7 @@ from datetime import datetime
 from datetime import timezone
 
 from pymyenergi.connection import Connection
+from pymyenergi.exceptions import unexpected_response
 
 from . import CT_BATTERY
 from . import CT_GENERATION
@@ -284,8 +285,18 @@ class MyenergiClient:
         """Fetch data from myenergi"""
         keys = self._keys
         if keys is None:
-            keys = await self._connection.get("/cgi-get-app-key-")
-        devices = await self._connection.get("/cgi-jstatus-*")
+            url = "/cgi-get-app-key-"
+            keys = await self._connection.get(url)
+            if not isinstance(keys, dict) or not all(
+                isinstance(v, list) for v in keys.values()
+            ):
+                raise unexpected_response(url, keys)
+        url = "/cgi-jstatus-*"
+        devices = await self._connection.get(url)
+        if not isinstance(devices, list) or not all(
+            isinstance(grp, dict) for grp in devices
+        ):
+            raise unexpected_response(url, devices)
         data = {"devices": devices, "keys": keys}
         return data
 

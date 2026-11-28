@@ -41,6 +41,14 @@ class MyenergiException(Exception):
             elif self.code > 299:
                 self.message = f"UNKNOWN_ERROR_{self.code}"
 
+    def __str__(self):
+        return self.message or super().__str__() or type(self).__name__
+
+
+def unexpected_response(url, body):
+    """Exception for an HTTP 200 answer whose body has the wrong shape, e.g. an API error object."""
+    return MyenergiException(f"Unexpected response from {url}: {str(body)[:200]}")
+
 
 class WrongCredentials(MyenergiException):
     """Class of exceptions for incomplete credentials."""
