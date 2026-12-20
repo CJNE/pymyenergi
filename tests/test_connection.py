@@ -254,3 +254,62 @@ async def test_guest_location_adds_invitation_id(app_connection, httpx_mock):
     await app_connection.get("/api/X?a=1", oauth=True)
 
     assert app_connection.invitation_id == "inv1"
+
+
+# The server name in the reply is used as a host that receives the Digest login.
+# Only myenergi hosts may be used, so a bad or tampered reply cannot send the
+# hub password somewhere else.
+NOT_A_MYENERGI_HOST = [
+    "evil.example",
+    "myenergi.net.evil.example",
+    "s18.myenergi.net.evil.example",
+    "notmyenergi.net",
+    "evil.example/s18.myenergi.net",
+    "https://s18.myenergi.net",
+    "s18.myenergi.net:8080",
+    "s18.myenergi.net/path",
+    "user@s18.myenergi.net",
+    "192.168.1.10",
+    "myenergi.net",
+]
+
+
+@pytest.mark.parametrize("host", NOT_A_MYENERGI_HOST)
+async def test_director_naming_another_host_is_refused(connection, httpx_mock, host):
+    """A director reply naming a host outside myenergi.net raises, and no login is sent there."""
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": host})
+
+    with pytest.raises(MyenergiException) as error:
+        await connection.get("/cgi-jstatus-Z")
+
+    assert error.value.message == "INVALID_SERVER_NAME"
+    assert urls(httpx_mock) == [DIRECTOR]
+
+
+async def test_server_naming_another_host_is_refused(connection, httpx_mock):
+    """A server reply naming another host is not remembered; the director is asked again."""
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
+    server_reply(httpx_mock, SERVER_A, headers={"X_MYENERGI-asn": "evil.example"})
+    with pytest.raises(MyenergiException) as error:
+        await connection.get("/cgi-jstatus-Z")
+    assert error.value.message == "INVALID_SERVER_NAME"
+
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_B})
+    server_reply(httpx_mock, SERVER_B, json={"ok": 1})
+    assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
+    assert not any("evil.example" in url for url in urls(httpx_mock))
+
+
+@pytest.mark.parametrize(
+    "host", ["s18.myenergi.net", "S18.MyEnergi.net", "s5.myenergi.net"]
+)
+async def test_myenergi_hosts_are_accepted(connection, httpx_mock, host):
+    """Server names under myenergi.net (any case) are used as before."""
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": host})
+    httpx_mock.add_response(
+        url=f"https://{host}/cgi-jstatus-Z",
+        headers={"X_MYENERGI-asn": host},
+        json={"ok": 1},
+    )
+
+    assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
