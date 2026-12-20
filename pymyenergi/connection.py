@@ -5,6 +5,7 @@ Python Package for connecting to myenergi API.
 """
 
 import logging
+import re
 import sys
 
 import httpx
@@ -17,6 +18,10 @@ from .exceptions import WrongCredentials
 _LOGGER = logging.getLogger(__name__)
 _USER_POOL_ID = "eu-west-2_E57cCJB20"
 _CLIENT_ID = "2fup0dhufn5vurmprjkj599041"
+# Host names like s18.myenergi.net: labels of letters, digits and hyphens
+_MYENERGI_HOST = re.compile(
+    r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+myenergi\.net", re.IGNORECASE
+)
 
 
 class Connection:
@@ -69,7 +74,12 @@ class Connection:
             if response.status_code > 299:
                 raise MyenergiException(response.status_code)
             raise MyenergiException("MISSING_SERVER_NAME")
-        new_url = "https://" + server
+        if not _MYENERGI_HOST.fullmatch(server):
+            # The name receives the Digest login, so only myenergi hosts qualify
+            _LOGGER.error("Reply names a host outside myenergi.net, ignoring it")
+            self.do_query_asn = True
+            raise MyenergiException("INVALID_SERVER_NAME")
+        new_url = "https://" + server.lower()
         if new_url != self.base_url:
             _LOGGER.info(f"Updated myenergi active server to {new_url}")
         self.base_url = new_url
