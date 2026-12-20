@@ -7,15 +7,20 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: "ubuntu-latest"
     name: Ruff
     steps:
       - name: Check out code from GitHub
-        uses: "actions/checkout@v4.2.2"
+        uses: "actions/checkout@v7.0.1"
+        with:
+          persist-credentials: false
       - name: Setup Python
-        uses: "actions/setup-python@v5.3.0"
+        uses: "actions/setup-python@v7.1.0"
         with:
           python-version: "3.13"
       - name: Install Ruff
