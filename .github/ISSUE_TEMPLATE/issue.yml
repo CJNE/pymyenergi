@@ -1,0 +1,51 @@
+name: Report a problem or suggest an idea
+description: Something is broken in pymyenergi, or you would like it to do something new.
+body:
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the [existing issues](https://github.com/CJNE/pymyenergi/issues?q=is%3Aissue).
+          required: true
+        - label: I use pymyenergi directly. Problems in Home Assistant belong in ha-myenergi.
+          required: true
+
+  - type: dropdown
+    id: device
+    validations:
+      required: true
+    attributes:
+      label: Which device is it about?
+      multiple: true
+      options:
+        - Zappi
+        - Eddi
+        - Harvi
+        - Libbi
+        - Logging in
+        - Something else
+
+  - type: textarea
+    id: description
+    validations:
+      required: true
+    attributes:
+      label: What happened, or what would you like?
+      description: What you did, what you expected and what happened instead.
+
+  - type: input
+    id: versions
+    validations:
+      required: true
+    attributes:
+      label: pymyenergi and Python versions
+      placeholder: pymyenergi 0.2.3, Python 3.13
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Debug log or API reply
+      description: >-
+        Remove your hub serial, API key, email and password first.
+      render: text

@@ -152,7 +152,7 @@ class Eddi(BaseDevice):
         """Current transformer 3"""
         return self._create_ct(3)
 
-    # The following properties are unknonw, names might change
+    # The following properties are unknown, names might change
     @property
     def r1a(self):
         """r1a?"""

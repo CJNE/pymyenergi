@@ -69,7 +69,7 @@ class MyenergiClient:
         return self._firmware_version
 
     def _calculate_history_totals(self):
-        """Caluclate history data totals"""
+        """Calculate history data totals"""
         devices = self.get_devices_sync()
         energy_keys = ["generated", "grid_import", "grid_export"]
         self._history_totals = {"green": 0}
