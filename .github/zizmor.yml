@@ -1,0 +1,10 @@
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # Use readable version tags (like v6.2.0) instead of commit hashes.
+        "*": ref-pin
+  use-trusted-publishing:
+    ignore:
+      # Needs a trusted publisher set up on PyPI first; tracked separately.
+      - python-publish.yml
