@@ -1,4 +1,4 @@
 pip==26.3.1
-pre-commit==2.13.0
+pre-commit==4.7.0
 ruff==0.17.8
 pytest-timeout==2.4.0
