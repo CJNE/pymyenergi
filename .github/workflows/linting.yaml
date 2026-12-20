@@ -1,0 +1,26 @@
+name: Linting
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: "ubuntu-latest"
+    name: Ruff
+    steps:
+      - name: Check out code from GitHub
+        uses: "actions/checkout@v4.2.2"
+      - name: Setup Python
+        uses: "actions/setup-python@v5.3.0"
+        with:
+          python-version: "3.13"
+      - name: Install Ruff
+        run: pip install "$(grep '^ruff==' requirements_dev.txt)"
+      - name: Ruff check
+        run: ruff check .
+      - name: Ruff format
+        run: ruff format --check --diff .

@@ -1,6 +1,4 @@
 httpx
 pycognito
 pre-commit==2.13.0
-black==22.3.0
-flake8==3.9.2
-reorder-python-imports==2.6.0
+ruff==0.17.8
