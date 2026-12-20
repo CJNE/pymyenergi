@@ -4,6 +4,7 @@ Requests are caught at the HTTP level with pytest-httpx, so nothing leaves the
 machine. The myenergi cloud has a director that tells us which server to use
 (the X_MYENERGI-asn header). Every request after that goes to that server.
 """
+
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
