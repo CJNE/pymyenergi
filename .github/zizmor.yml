@@ -8,3 +8,7 @@ rules:
     ignore:
       # Needs a trusted publisher set up on PyPI first; tracked separately.
       - python-publish.yml
+  archived-uses:
+    ignore:
+      # Local pre-commit hook only, not run in CI.
+      - .pre-commit-config.yaml
