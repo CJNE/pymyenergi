@@ -146,11 +146,17 @@ class Connection:
                         headers=self.headers,
                         timeout=self.timeout,
                     )
-                except Exception:
+                except Exception as err:
                     _LOGGER.error("Myenergi server request problem")
                     _LOGGER.debug(sys.exc_info()[0])
+                    if self.base_url is None:
+                        # No server known yet, so there is nothing to send the request to
+                        raise MyenergiException("DIRECTOR_UNREACHABLE") from err
                 else:
                     self._checkMyenergiServerURL(response)
+                    # A 401 is left to the server, which answers it as WrongCredentials
+                    if response.status_code > 299 and response.status_code != 401:
+                        raise MyenergiException(response.status_code)
                     self.do_query_asn = False
             theUrl = self.base_url + url
             try:

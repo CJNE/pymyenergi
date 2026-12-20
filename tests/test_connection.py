@@ -313,3 +313,59 @@ async def test_myenergi_hosts_are_accepted(connection, httpx_mock, host):
     )
 
     assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
+
+
+DIRECTOR_ERRORS = [
+    (404, "NOT_FOUND"),
+    (429, "TOO_MANY_REQUESTS"),
+    (500, "SERVER_ERROR"),
+    (503, "SERVICE_MAINTENANCE"),
+    (504, "UPSTREAM_TIMEOUT"),
+]
+
+
+@pytest.mark.parametrize(("status", "message"), DIRECTOR_ERRORS)
+async def test_director_error_with_a_server_name_is_raised(
+    connection, httpx_mock, status, message
+):
+    """A director error is raised even when it names a server, and the server is not used."""
+    httpx_mock.add_response(
+        url=DIRECTOR, status_code=status, headers={"X_MYENERGI-asn": SERVER_A}
+    )
+
+    with pytest.raises(MyenergiException) as error:
+        await connection.get("/cgi-jstatus-Z")
+
+    assert error.value.message == message
+    assert urls(httpx_mock) == [DIRECTOR]
+
+
+async def test_director_error_is_followed_by_a_new_director_request(
+    connection, httpx_mock
+):
+    """After a director error the next request asks the director again."""
+    httpx_mock.add_response(
+        url=DIRECTOR, status_code=500, headers={"X_MYENERGI-asn": SERVER_A}
+    )
+    with pytest.raises(MyenergiException):
+        await connection.get("/cgi-jstatus-Z")
+
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
+    server_reply(httpx_mock, SERVER_A, json={"ok": 1})
+    assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
+
+
+async def test_unreachable_director_on_first_request_raises_a_library_error(
+    connection, httpx_mock
+):
+    """With no server known yet, an unreachable director raises MyenergiException, not TypeError."""
+    httpx_mock.add_exception(httpx.ConnectError("no route"), url=DIRECTOR)
+
+    with pytest.raises(MyenergiException) as error:
+        await connection.get("/cgi-jstatus-Z")
+
+    assert error.value.message == "DIRECTOR_UNREACHABLE"
+
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
+    server_reply(httpx_mock, SERVER_A, json={"ok": 1})
+    assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
