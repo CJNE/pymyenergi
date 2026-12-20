@@ -1,5 +1,5 @@
 -r requirements_dev.txt
-pytest-sugar==0.9.7
+pytest-sugar==1.1.1
 pytest-timeout==2.1.0
 pytest-httpx
 pytest-xdist==3.3.1
