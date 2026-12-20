@@ -95,6 +95,8 @@ async def test_wrong_credentials_are_a_401_that_names_a_server(connection, httpx
 NO_SERVER_NAME = [
     pytest.param({}, id="no-header"),
     pytest.param({"headers": {"X_MYENERGI-asn": "undefined"}}, id="undefined"),
+    pytest.param({"headers": {"X_MYENERGI-asn": ""}}, id="empty"),
+    pytest.param({"headers": {"X_MYENERGI-asn": "  "}}, id="blank"),
 ]
 NO_SERVER_NAME_STATUS = [
     (200, "MISSING_SERVER_NAME"),

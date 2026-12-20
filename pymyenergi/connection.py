@@ -56,13 +56,13 @@ class Connection:
 
         Every reply of a myenergi server names the server that holds the
         account, even one that refuses the login. A reply without that name
-        (or with "undefined", which is what an unanswered login challenge
-        carries) did not come from a myenergi server: an error page of a
+        (or with a blank value, or "undefined", which is what an unanswered
+        login challenge carries) did not come from a myenergi server: an error page of a
         proxy, for instance. It says nothing about the credentials, so it is
         a server error, not WrongCredentials.
         """
-        server = response.headers.get("X_MYENERGI-asn")
-        if server is None or server == "undefined":
+        server = (response.headers.get("X_MYENERGI-asn") or "").strip()
+        if not server or server == "undefined":
             _LOGGER.debug("Reply without a myenergi server name")
             # Might be a server problem, so ask the director again
             self.do_query_asn = True
