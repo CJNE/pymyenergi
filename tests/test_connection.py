@@ -52,6 +52,8 @@ async def test_requests_go_to_the_server_the_director_names(connection, httpx_mo
 async def test_director_is_asked_only_once(connection, httpx_mock):
     """Later requests reuse the server and skip the director."""
     httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
+    # One reply per request: newer pytest-httpx uses each registered reply once.
+    server_reply(httpx_mock, SERVER_A, json={})
     server_reply(httpx_mock, SERVER_A, json={})
 
     await connection.get("/cgi-jstatus-Z")
