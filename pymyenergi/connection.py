@@ -51,17 +51,28 @@ class Connection:
         self.invitation_id = ""
         _LOGGER.debug("New connection created")
 
-    def _checkMyenergiServerURL(self, responseHeader):
-        if "X_MYENERGI-asn" in responseHeader:
-            new_url = "https://" + responseHeader["X_MYENERGI-asn"]
-            if new_url != self.base_url:
-                _LOGGER.info(f"Updated myenergi active server to {new_url}")
-            self.base_url = new_url
-        else:
-            _LOGGER.debug(
-                "Myenergi ASN not found in Myenergi header, assume auth failure (bad username)"
-            )
-            raise WrongCredentials()
+    def _checkMyenergiServerURL(self, response):
+        """Remember the server a reply names.
+
+        Every reply of a myenergi server names the server that holds the
+        account, even one that refuses the login. A reply without that name
+        (or with a blank value, or "undefined", which is what an unanswered
+        login challenge carries) did not come from a myenergi server: an error page of a
+        proxy, for instance. It says nothing about the credentials, so it is
+        a server error, not WrongCredentials.
+        """
+        server = (response.headers.get("X_MYENERGI-asn") or "").strip()
+        if not server or server == "undefined":
+            _LOGGER.debug("Reply without a myenergi server name")
+            # Might be a server problem, so ask the director again
+            self.do_query_asn = True
+            if response.status_code > 299:
+                raise MyenergiException(response.status_code)
+            raise MyenergiException("MISSING_SERVER_NAME")
+        new_url = "https://" + server
+        if new_url != self.base_url:
+            _LOGGER.info(f"Updated myenergi active server to {new_url}")
+        self.base_url = new_url
 
     async def discoverLocations(self):
         if self.app_email and self.app_password:
@@ -129,8 +140,8 @@ class Connection:
                     _LOGGER.error("Myenergi server request problem")
                     _LOGGER.debug(sys.exc_info()[0])
                 else:
+                    self._checkMyenergiServerURL(response)
                     self.do_query_asn = False
-                    self._checkMyenergiServerURL(response.headers)
             theUrl = self.base_url + url
             try:
                 _LOGGER.debug(f"{method} {url} {theUrl}")
@@ -148,7 +159,7 @@ class Connection:
                 raise TimeoutException()
             else:
                 _LOGGER.debug(f"GET status {response.status_code}")
-                self._checkMyenergiServerURL(response.headers)
+                self._checkMyenergiServerURL(response)
                 if response.status_code == 200:
                     return response.json()
                 elif response.status_code == 401:
