@@ -162,6 +162,7 @@ async def get_data() -> None:
     print(f"Charge delay state is: {zappi.smartregs_charge_delay}")
     print(f"Is the device being tampered with: {zappi.being_tampered_with}")
 
+
 loop = asyncio.get_event_loop()
 loop.run_until_complete(get_data())
 ```
