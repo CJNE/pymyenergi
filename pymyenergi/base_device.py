@@ -1,9 +1,9 @@
 import logging
 from abc import ABC
 from abc import abstractmethod
+from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
-from datetime import timezone
 
 from pymyenergi.connection import Connection
 
@@ -94,7 +94,7 @@ class BaseDevice(ABC):
         return data
 
     async def energy_today(self, raw_response=False):
-        today = datetime.now(timezone.utc)
+        today = datetime.now(UTC)
         today = today.replace(hour=0, minute=0, second=0, microsecond=0)
         # return await self.history_energy_minutes(today, 1440)
         return await self.history_energy_hours(today, 24, raw_response)
@@ -103,12 +103,12 @@ class BaseDevice(ABC):
         self, date_from, how_long=1440, raw_response=False
     ):
         if date_from is None:
-            date_from = datetime.now(timezone.utc) - timedelta(minutes=how_long)
+            date_from = datetime.now(UTC) - timedelta(minutes=how_long)
         return await self.fetch_history_data(date_from, how_long, MINUTE, raw_response)
 
     async def history_energy_hours(self, date_from, how_long=24, raw_response=False):
         if date_from is None:
-            date_from = datetime.now(timezone.utc) - timedelta(hours=how_long)
+            date_from = datetime.now(UTC) - timedelta(hours=how_long)
         return await self.fetch_history_data(date_from, how_long, HOUR, raw_response)
 
     async def fetch_history_data(
@@ -180,12 +180,13 @@ class BaseDevice(ABC):
             return_data["pv_total"] = round(energy_wh["pvp1"] / 1000, 2)
 
         for i in range(6):
-            key = f"ct{i+1}"
+            key = f"ct{i + 1}"
             if hasattr(self, key):
                 ct_key = getattr(self, key).name_as_key
                 if ct_key != "ct_none":
                     return_data[ct_key] = round(
-                        (return_data.get(ct_key, 0) + (energy_wh[f"ct{i+1}"] / 1000)), 2
+                        (return_data.get(ct_key, 0) + (energy_wh[f"ct{i + 1}"] / 1000)),
+                        2,
                     )
         return return_data
 
@@ -236,7 +237,7 @@ class BaseDevice(ABC):
     def refresh_ct_groups(self):
         groups = {}
         for i in range(6):
-            key = f"ct{i+1}"
+            key = f"ct{i + 1}"
             if hasattr(self, key):
                 ct = getattr(self, key)
                 if ct.name_as_key != "ct_none":
