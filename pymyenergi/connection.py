@@ -3,9 +3,10 @@
 Python Package for connecting to myenergi API.
 
 """
+
 import logging
+import re
 import sys
-from typing import Text
 
 import httpx
 from pycognito import Cognito
@@ -17,6 +18,10 @@ from .exceptions import WrongCredentials
 _LOGGER = logging.getLogger(__name__)
 _USER_POOL_ID = "eu-west-2_E57cCJB20"
 _CLIENT_ID = "2fup0dhufn5vurmprjkj599041"
+# Host names like s18.myenergi.net: labels of letters, digits and hyphens
+_MYENERGI_HOST = re.compile(
+    r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+myenergi\.net", re.IGNORECASE
+)
 
 
 class Connection:
@@ -24,10 +29,10 @@ class Connection:
 
     def __init__(
         self,
-        username: Text = None,
-        password: Text = None,
-        app_password: Text = None,
-        app_email: Text = None,
+        username: str = None,
+        password: str = None,
+        app_password: str = None,
+        app_email: str = None,
         timeout: int = 20,
         asyncClient=httpx.AsyncClient(),
     ) -> None:
@@ -51,17 +56,33 @@ class Connection:
         self.invitation_id = ""
         _LOGGER.debug("New connection created")
 
-    def _checkMyenergiServerURL(self, responseHeader):
-        if "X_MYENERGI-asn" in responseHeader:
-            new_url = "https://" + responseHeader["X_MYENERGI-asn"]
-            if new_url != self.base_url:
-                _LOGGER.info(f"Updated myenergi active server to {new_url}")
-            self.base_url = new_url
-        else:
-            _LOGGER.debug(
-                "Myenergi ASN not found in Myenergi header, assume auth failure (bad username)"
-            )
-            raise WrongCredentials()
+    def _checkMyenergiServerURL(self, response):
+        """Remember the server a reply names.
+
+        Every reply of a myenergi server names the server that holds the
+        account, even one that refuses the login. A reply without that name
+        (or with a blank value, or "undefined", which is what an unanswered
+        login challenge carries) did not come from a myenergi server: an error page of a
+        proxy, for instance. It says nothing about the credentials, so it is
+        a server error, not WrongCredentials.
+        """
+        server = (response.headers.get("X_MYENERGI-asn") or "").strip()
+        if not server or server == "undefined":
+            _LOGGER.debug("Reply without a myenergi server name")
+            # Might be a server problem, so ask the director again
+            self.do_query_asn = True
+            if response.status_code > 299:
+                raise MyenergiException(response.status_code)
+            raise MyenergiException("MISSING_SERVER_NAME")
+        if not _MYENERGI_HOST.fullmatch(server):
+            # The name receives the Digest login, so only myenergi hosts qualify
+            _LOGGER.error("Reply names a host outside myenergi.net, ignoring it")
+            self.do_query_asn = True
+            raise MyenergiException("INVALID_SERVER_NAME")
+        new_url = "https://" + server.lower()
+        if new_url != self.base_url:
+            _LOGGER.info(f"Updated myenergi active server to {new_url}")
+        self.base_url = new_url
 
     async def discoverLocations(self):
         if self.app_email and self.app_password:
@@ -125,12 +146,18 @@ class Connection:
                         headers=self.headers,
                         timeout=self.timeout,
                     )
-                except Exception:
+                except Exception as err:
                     _LOGGER.error("Myenergi server request problem")
                     _LOGGER.debug(sys.exc_info()[0])
+                    if self.base_url is None:
+                        # No server known yet, so there is nothing to send the request to
+                        raise MyenergiException("DIRECTOR_UNREACHABLE") from err
                 else:
+                    self._checkMyenergiServerURL(response)
+                    # A 401 is left to the server, which answers it as WrongCredentials
+                    if response.status_code > 299 and response.status_code != 401:
+                        raise MyenergiException(response.status_code)
                     self.do_query_asn = False
-                    self._checkMyenergiServerURL(response.headers)
             theUrl = self.base_url + url
             try:
                 _LOGGER.debug(f"{method} {url} {theUrl}")
@@ -148,7 +175,7 @@ class Connection:
                 raise TimeoutException()
             else:
                 _LOGGER.debug(f"GET status {response.status_code}")
-                self._checkMyenergiServerURL(response.headers)
+                self._checkMyenergiServerURL(response)
                 if response.status_code == 200:
                     return response.json()
                 elif response.status_code == 401:

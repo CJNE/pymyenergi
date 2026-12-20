@@ -1,6 +1,6 @@
 import logging
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 
 from pymyenergi.connection import Connection
 
@@ -267,7 +267,7 @@ class MyenergiClient:
         self._calculate_totals()
 
     async def refresh_history_today(self):
-        today = datetime.now(timezone.utc)
+        today = datetime.now(UTC)
         today = today.replace(hour=0, minute=0, second=0, microsecond=0)
         return await self.refresh_history(today, 24, HOUR)
 
@@ -300,7 +300,7 @@ class MyenergiClient:
         all_devices = list(self.devices.values())
         if kind == "all":
             return all_devices
-        return list(filter(lambda d: (d.kind == kind), all_devices))
+        return list(filter(lambda d: d.kind == kind, all_devices))
 
     async def show(self):
         out = ""
