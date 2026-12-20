@@ -4,6 +4,7 @@ Python Package for connecting to myenergi API.
 
 """
 
+import asyncio
 import logging
 import re
 import sys
@@ -105,6 +106,8 @@ class Connection:
         if oauth:
             # check if we have oauth credentials
             if self.app_email and self.app_password:
+                # The access token expires; renewing it is a blocking AWS call
+                await asyncio.to_thread(self.checkAndUpdateToken)
                 theUrl = self.oauth_base_url + url
                 # if we have an invitiation id, we need to add that to the query
                 if self.invitation_id != "":

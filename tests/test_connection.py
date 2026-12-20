@@ -5,6 +5,7 @@ machine. The myenergi cloud has a director that tells us which server to use
 (the X_MYENERGI-asn header). Every request after that goes to that server.
 """
 
+import threading
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
@@ -232,6 +233,37 @@ async def test_app_requests_use_the_bearer_token(app_connection, httpx_mock):
 
     request = httpx_mock.get_requests()[0]
     assert request.headers["Authorization"] == "Bearer token123"
+
+
+async def test_app_request_renews_an_expired_token_first(app_connection, httpx_mock):
+    """An expired access token is renewed before the request, so the cloud gets the new one (#76)."""
+    cognito = app_connection.oauth
+
+    def renew():
+        cognito.access_token = "renewed456"
+
+    cognito.check_token.side_effect = renew
+    httpx_mock.add_response(url="https://myaccount.myenergi.com/api/Location", json={})
+
+    await app_connection.get("/api/Location", oauth=True)
+
+    cognito.check_token.assert_called_once()
+    request = httpx_mock.get_requests()[0]
+    assert request.headers["Authorization"] == "Bearer renewed456"
+
+
+async def test_token_check_does_not_block_the_event_loop(app_connection, httpx_mock):
+    """Renewing a token is a blocking AWS call, so it runs in a worker thread."""
+    threads = []
+    app_connection.oauth.check_token.side_effect = lambda: threads.append(
+        threading.get_ident()
+    )
+    httpx_mock.add_response(url="https://myaccount.myenergi.com/api/Location", json={})
+
+    await app_connection.get("/api/Location", oauth=True)
+
+    assert threads
+    assert threads[0] != threading.get_ident()
 
 
 async def test_guest_location_adds_invitation_id(app_connection, httpx_mock):
