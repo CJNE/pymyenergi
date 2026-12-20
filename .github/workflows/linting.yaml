@@ -34,7 +34,7 @@ jobs:
     name: CodeSpell
     steps:
       - name: Check out code from GitHub
-        uses: "actions/checkout@v4.2.2"
+        uses: "actions/checkout@v7.0.1"
         with:
           persist-credentials: false
       - name: Run Codespell
