@@ -5,12 +5,14 @@ machine. The myenergi cloud has a director that tells us which server to use
 (the X_MYENERGI-asn header). Every request after that goes to that server.
 """
 
+import threading
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import httpx
 import pytest
 import pytest_asyncio
+from botocore.exceptions import ClientError
 
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
@@ -232,6 +234,187 @@ async def test_app_requests_use_the_bearer_token(app_connection, httpx_mock):
 
     request = httpx_mock.get_requests()[0]
     assert request.headers["Authorization"] == "Bearer token123"
+
+
+async def test_app_request_renews_an_expired_token_first(app_connection, httpx_mock):
+    """An expired access token is renewed before the request, so the cloud gets the new one (#76)."""
+    cognito = app_connection.oauth
+
+    def renew():
+        cognito.access_token = "renewed456"
+
+    cognito.check_token.side_effect = renew
+    httpx_mock.add_response(url="https://myaccount.myenergi.com/api/Location", json={})
+
+    await app_connection.get("/api/Location", oauth=True)
+
+    cognito.check_token.assert_called_once()
+    request = httpx_mock.get_requests()[0]
+    assert request.headers["Authorization"] == "Bearer renewed456"
+
+
+async def test_token_check_does_not_block_the_event_loop(app_connection, httpx_mock):
+    """Renewing a token is a blocking AWS call, so it runs in a worker thread."""
+    threads = []
+    app_connection.oauth.check_token.side_effect = lambda: threads.append(
+        threading.get_ident()
+    )
+    httpx_mock.add_response(url="https://myaccount.myenergi.com/api/Location", json={})
+
+    await app_connection.get("/api/Location", oauth=True)
+
+    assert threads
+    assert threads[0] != threading.get_ident()
+
+
+LOCATION = "https://myaccount.myenergi.com/api/Location"
+
+
+@pytest.fixture(name="sleeps")
+def sleeps_fixture():
+    """Record the waits between retries instead of sleeping."""
+    waits = []
+
+    async def record(seconds):
+        waits.append(seconds)
+
+    with patch("pymyenergi.connection._pause", new=record):
+        yield waits
+
+
+async def test_rejected_token_is_renewed_and_the_request_repeated(
+    app_connection, httpx_mock
+):
+    """A 401 renews the token once and repeats the request with the new one."""
+    cognito = app_connection.oauth
+    cognito.renew_access_token.side_effect = lambda: setattr(
+        cognito, "access_token", "renewed456"
+    )
+    httpx_mock.add_response(url=LOCATION, status_code=401)
+    httpx_mock.add_response(url=LOCATION, json={"ok": True})
+
+    assert await app_connection.get("/api/Location", oauth=True) == {"ok": True}
+
+    cognito.renew_access_token.assert_called_once()
+    tokens = [r.headers["Authorization"] for r in httpx_mock.get_requests()]
+    assert tokens == ["Bearer token123", "Bearer renewed456"]
+
+
+async def test_a_second_401_is_wrong_credentials(app_connection, httpx_mock):
+    """If the renewed token is refused too, the login is wrong: stop after two requests."""
+    httpx_mock.add_response(url=LOCATION, status_code=401)
+    httpx_mock.add_response(url=LOCATION, status_code=401)
+
+    with pytest.raises(WrongCredentials):
+        await app_connection.get("/api/Location", oauth=True)
+
+    assert len(httpx_mock.get_requests()) == 2
+
+
+async def test_refused_renewal_is_wrong_credentials(app_connection, httpx_mock):
+    """AWS refusing the renewal (login expired or password changed) means re-login."""
+    refused = ClientError({"Error": {"Code": "NotAuthorizedException"}}, "InitiateAuth")
+    app_connection.oauth.check_token.side_effect = refused
+
+    with pytest.raises(WrongCredentials):
+        await app_connection.get("/api/Location", oauth=True)
+
+    assert httpx_mock.get_requests() == []
+
+
+async def test_renewal_failing_for_another_reason_is_a_myenergi_error(
+    app_connection, httpx_mock
+):
+    """Any other AWS error is reported as MyenergiException, not as a raw boto error."""
+    broken = ClientError({"Error": {"Code": "InternalErrorException"}}, "InitiateAuth")
+    app_connection.oauth.check_token.side_effect = broken
+
+    with pytest.raises(MyenergiException) as error:
+        await app_connection.get("/api/Location", oauth=True)
+
+    assert not isinstance(error.value, WrongCredentials)
+
+
+async def test_get_is_retried_with_growing_waits(app_connection, httpx_mock, sleeps):
+    """Server errors on a read are retried with a doubling wait, up to 3 requests."""
+    httpx_mock.add_response(url=LOCATION, status_code=503)
+    httpx_mock.add_response(url=LOCATION, status_code=503)
+    httpx_mock.add_response(url=LOCATION, json={"ok": True})
+
+    assert await app_connection.get("/api/Location", oauth=True) == {"ok": True}
+
+    assert len(httpx_mock.get_requests()) == 3
+    assert len(sleeps) == 2
+    assert 0.5 <= sleeps[0] <= 1.5  # 1 s with jitter
+    assert 1 <= sleeps[1] <= 3  # 2 s with jitter
+
+
+async def test_get_gives_up_after_three_requests(app_connection, httpx_mock, sleeps):
+    """A server that stays down is reported after the third try, not retried forever."""
+    for _ in range(3):
+        httpx_mock.add_response(url=LOCATION, status_code=503)
+
+    with pytest.raises(MyenergiException) as error:
+        await app_connection.get("/api/Location", oauth=True)
+
+    assert error.value.message == "SERVICE_MAINTENANCE"
+    assert len(httpx_mock.get_requests()) == 3
+
+
+async def test_token_renewal_does_not_use_up_a_retry(
+    app_connection, httpx_mock, sleeps
+):
+    """A 401 on the last try still gets its renewal and one more request."""
+    httpx_mock.add_response(url=LOCATION, status_code=503)
+    httpx_mock.add_response(url=LOCATION, status_code=503)
+    httpx_mock.add_response(url=LOCATION, status_code=401)
+    httpx_mock.add_response(url=LOCATION, json={"ok": True})
+
+    assert await app_connection.get("/api/Location", oauth=True) == {"ok": True}
+
+
+async def test_get_is_retried_after_a_timeout(app_connection, httpx_mock, sleeps):
+    """A read that times out is tried again."""
+    httpx_mock.add_exception(httpx.ReadTimeout("slow"), url=LOCATION)
+    httpx_mock.add_response(url=LOCATION, json={"ok": True})
+
+    assert await app_connection.get("/api/Location", oauth=True) == {"ok": True}
+
+
+async def test_timeout_every_time_raises_timeout_exception(
+    app_connection, httpx_mock, sleeps
+):
+    """Three timeouts in a row end as TimeoutException."""
+    for _ in range(3):
+        httpx_mock.add_exception(httpx.ReadTimeout("slow"), url=LOCATION)
+
+    with pytest.raises(TimeoutException):
+        await app_connection.get("/api/Location", oauth=True)
+
+
+async def test_command_is_not_repeated_after_a_server_error(
+    app_connection, httpx_mock, sleeps
+):
+    """A command (PUT) that got a 503 may have run, so it is not sent twice."""
+    httpx_mock.add_response(url=LOCATION, status_code=503)
+
+    with pytest.raises(MyenergiException):
+        await app_connection.put("/api/Location", {"x": 1}, oauth=True)
+
+    assert len(httpx_mock.get_requests()) == 1
+    assert sleeps == []
+
+
+async def test_too_many_requests_waits_as_told(app_connection, httpx_mock, sleeps):
+    """A 429 was not processed, so even a command is repeated, after the Retry-After wait."""
+    httpx_mock.add_response(url=LOCATION, status_code=429, headers={"Retry-After": "7"})
+    httpx_mock.add_response(url=LOCATION, json={"ok": True})
+
+    assert await app_connection.put("/api/Location", {"x": 1}, oauth=True) == {
+        "ok": True
+    }
+
+    assert sleeps == [7]
 
 
 async def test_guest_location_adds_invitation_id(app_connection, httpx_mock):

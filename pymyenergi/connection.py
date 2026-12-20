@@ -4,11 +4,15 @@ Python Package for connecting to myenergi API.
 
 """
 
+import asyncio
 import logging
+import random
 import re
 import sys
 
 import httpx
+from botocore.exceptions import BotoCoreError
+from botocore.exceptions import ClientError
 from pycognito import Cognito
 
 from .exceptions import MyenergiException
@@ -22,6 +26,25 @@ _CLIENT_ID = "2fup0dhufn5vurmprjkj599041"
 _MYENERGI_HOST = re.compile(
     r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+myenergi\.net", re.IGNORECASE
 )
+
+
+# App (OAuth) requests: temporary failures are retried a few times, waiting
+# 1 s, then 2 s (each with up to 50% jitter), or as long as the server asks.
+_ATTEMPTS = 3
+_BASE_WAIT = 1
+_MAX_RETRY_AFTER = 30
+
+
+async def _pause(seconds):
+    await asyncio.sleep(seconds)
+
+
+def _wait_before_retry(attempt, response=None):
+    """Seconds to wait after a failed attempt (1 is the first)."""
+    retry_after = response.headers.get("Retry-After", "") if response else ""
+    if retry_after.isdigit():
+        return min(int(retry_after), _MAX_RETRY_AFTER)
+    return _BASE_WAIT * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
 
 
 class Connection:
@@ -93,45 +116,86 @@ class Connection:
                     "invitationId"
                 ]
 
-    def checkAndUpdateToken(self):
+    def checkAndUpdateToken(self, force=False):
+        """Renew the app access token if it expired (or always, with force)."""
         # check if we have oauth credentials
         if self.app_email and self.app_password:
-            # check if we have to renew out token
-            self.oauth.check_token()
+            try:
+                if force:
+                    self.oauth.renew_access_token()
+                else:
+                    self.oauth.check_token()
+            except ClientError as err:
+                if (
+                    err.response.get("Error", {}).get("Code")
+                    == "NotAuthorizedException"
+                ):
+                    # The app login is no longer accepted: log in again
+                    raise WrongCredentials("APP_LOGIN_REFUSED") from err
+                raise MyenergiException(f"APP_LOGIN_ERROR: {err}") from err
+            except BotoCoreError as err:
+                raise MyenergiException(f"APP_LOGIN_ERROR: {err}") from err
             self.oauth_headers = {"Authorization": f"Bearer {self.oauth.access_token}"}
+
+    async def _send_app(self, method, url, json=None):
+        """Send a request to myaccount.myenergi.com with the app token.
+
+        - A 401 renews the token and repeats the request once; a second 401
+          means the login is wrong.
+        - A timeout or 5xx is retried only for reads (GET): a command may
+          have run. A 429 was not processed, so it is retried for all.
+        """
+        theUrl = self.oauth_base_url + url
+        # if we have an invitiation id, we need to add that to the query
+        if self.invitation_id != "":
+            if "?" in theUrl:
+                theUrl = theUrl + "&invitationId=" + self.invitation_id
+            else:
+                theUrl = theUrl + "?invitationId=" + self.invitation_id
+        renewed = False
+        attempt = 0
+        while True:
+            attempt += 1
+            last = attempt >= _ATTEMPTS
+            # The access token expires; renewing it is a blocking AWS call
+            await asyncio.to_thread(self.checkAndUpdateToken)
+            try:
+                _LOGGER.debug(f"{method} {url} {theUrl}")
+                response = await self.asyncClient.request(
+                    method,
+                    theUrl,
+                    json=json,
+                    headers=self.oauth_headers,
+                    timeout=self.timeout,
+                )
+            except httpx.TimeoutException:
+                if method != "GET" or last:
+                    raise TimeoutException() from None
+                await _pause(_wait_before_retry(attempt))
+                continue
+            _LOGGER.debug(f"{method} status {response.status_code}")
+            status = response.status_code
+            if status == 200:
+                return response.json()
+            if status == 401:
+                if renewed:
+                    raise WrongCredentials()
+                renewed = True
+                await asyncio.to_thread(self.checkAndUpdateToken, True)
+                attempt -= 1  # renewing the token is not a failed attempt
+                continue
+            retry = status == 429 or (status >= 500 and method == "GET")
+            if not retry or last:
+                raise MyenergiException(status)
+            await _pause(_wait_before_retry(attempt, response))
 
     async def send(self, method, url, json=None, oauth=False):
         # Use OAuth for myaccount.myenergi.com
         if oauth:
             # check if we have oauth credentials
             if self.app_email and self.app_password:
-                theUrl = self.oauth_base_url + url
-                # if we have an invitiation id, we need to add that to the query
-                if self.invitation_id != "":
-                    if "?" in theUrl:
-                        theUrl = theUrl + "&invitationId=" + self.invitation_id
-                    else:
-                        theUrl = theUrl + "?invitationId=" + self.invitation_id
-                try:
-                    _LOGGER.debug(f"{method} {url} {theUrl}")
-                    response = await self.asyncClient.request(
-                        method,
-                        theUrl,
-                        json=json,
-                        headers=self.oauth_headers,
-                        timeout=self.timeout,
-                    )
-                except httpx.ReadTimeout:
-                    raise TimeoutException()
-                else:
-                    _LOGGER.debug(f"{method} status {response.status_code}")
-                    if response.status_code == 200:
-                        return response.json()
-                    elif response.status_code == 401:
-                        raise WrongCredentials()
-                    raise MyenergiException(response.status_code)
-            else:
-                _LOGGER.error("Trying to use OAuth without app credentials")
+                return await self._send_app(method, url, json)
+            _LOGGER.error("Trying to use OAuth without app credentials")
 
         # Use Digest Auth for director.myenergi.net and s18.myenergi.net
         else:
