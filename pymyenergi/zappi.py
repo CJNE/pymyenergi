@@ -65,7 +65,7 @@ class Zappi(BaseDevice):
         """Return CT key names that are not none"""
         keys = {}
         for i in range(6):
-            ct = getattr(self, f"ct{i+1}")
+            ct = getattr(self, f"ct{i + 1}")
             if ct.name_as_key == "ct_none":
                 continue
             keys[ct.name_as_key] = keys.get(ct.name_as_key, 0) + 1
@@ -358,11 +358,15 @@ class Zappi(BaseDevice):
     async def set_phase_setting(self, phase):
         """Set phase setting, can be set 1/3/auto"""
         phasesetting_int = PHASE_SETTING.get(phase)
+        if phasesetting_int is None:
+            raise ValueError(
+                f"Phase setting must be one of 1, 3 or auto, got {phase!r}"
+            )
         await self._connection.get(
             f"/cgi-zappi-phase-setting-Z{self._serialno}-{phasesetting_int}"
         )
         # Set local data if successful
-        self._data["num_phases"] = PHASES_STRINGS.get(phase)
+        self._data["phaseSetting"] = PHASES_STRINGS[phase]
         return True
 
     async def start_boost(self, amount):
