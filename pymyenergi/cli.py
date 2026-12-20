@@ -91,19 +91,19 @@ async def main(args):
                         or args.arg[0].capitalize() not in CHARGE_MODES
                     ):
                         modes = ", ".join(CHARGE_MODES)
-                        sys.exit(f"A mode must be specifed, one of {modes}")
+                        sys.exit(f"A mode must be specified, one of {modes}")
                     await device.set_charge_mode(args.arg[0])
                     print(f"Charging was set to {args.arg[0].capitalize()}")
                 elif args.action == "mode" and args.command == EDDI:
                     if len(args.arg) < 1 or args.arg[0].capitalize() not in EDDI_MODES:
                         modes = ", ".join(EDDI_MODES)
-                        sys.exit(f"A mode must be specifed, one of {modes}")
+                        sys.exit(f"A mode must be specified, one of {modes}")
                     await device.set_operating_mode(args.arg[0])
                     print(f"Operating mode was set to {args.arg[0].capitalize()}")
                 elif args.action == "mode" and args.command == LIBBI:
                     if len(args.arg) < 1 or args.arg[0].capitalize() not in LIBBI_MODES:
                         modes = ", ".join(LIBBI_MODES)
-                        sys.exit(f"A mode must be specifed, one of {modes}")
+                        sys.exit(f"A mode must be specified, one of {modes}")
                     await device.set_operating_mode(args.arg[0])
                     print(f"Operating mode was set to {args.arg[0].capitalize()}")
                 elif args.action == "chargefromgrid" and args.command == LIBBI:
@@ -111,7 +111,7 @@ async def main(args):
                         "True",
                         "False",
                     ]:
-                        sys.exit("A mode must be specifed, one of true or false")
+                        sys.exit("A mode must be specified, one of true or false")
                     await device.set_charge_from_grid(args.arg[0])
                     print(f"Charge from grid was set to {args.arg[0].capitalize()}")
                 elif args.action == "chargetarget" and args.command == LIBBI:
@@ -133,7 +133,7 @@ async def main(args):
                     if len(args.arg) < 2 or args.arg[0] not in BOOST_TARGETS:
                         targets = ", ".join(BOOST_TARGETS)
                         sys.exit(
-                            f"A boost target and time must be specifed, one of {targets}"
+                            f"A boost target and time must be specified, one of {targets}"
                         )
                     if await device.manual_boost(args.arg[0], args.arg[1]):
                         print(f"Start boosting {args.arg[0]} for {args.arg[1]} minutes")
@@ -141,7 +141,7 @@ async def main(args):
                         print("Could not start boost")
                 elif args.action == "priority" and args.command in [EDDI, ZAPPI, LIBBI]:
                     if len(args.arg) < 1:
-                        sys.exit("A priority must be specifed, a number")
+                        sys.exit("A priority must be specified, a number")
                     if await device.set_priority(args.arg[0]):
                         print(f"Device priority was set to {args.arg[0]}")
                     else:
@@ -150,7 +150,7 @@ async def main(args):
                     if len(args.arg) < 1 or args.arg[0] not in BOOST_TARGETS:
                         targets = ", ".join(BOOST_TARGETS)
                         sys.exit(
-                            f"A priority target must be specifed, one of {targets}"
+                            f"A priority target must be specified, one of {targets}"
                         )
                     if await device.set_heater_priority(args.arg[0]):
                         print(f"Heater priority was set to {args.arg[0]}")

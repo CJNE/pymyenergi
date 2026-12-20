@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Problem with the Home Assistant integration
+    url: https://github.com/CJNE/ha-myenergi/issues
+    about: Report it in the ha-myenergi repository unless you use pymyenergi directly.

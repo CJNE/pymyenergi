@@ -29,3 +29,17 @@ jobs:
         run: ruff check .
       - name: Ruff format
         run: ruff format --check --diff .
+  codespell:
+    runs-on: "ubuntu-latest"
+    name: CodeSpell
+    steps:
+      - name: Check out code from GitHub
+        uses: "actions/checkout@v4.2.2"
+        with:
+          persist-credentials: false
+      - name: Run Codespell
+        uses: codespell-project/actions-codespell@v2.2
+        with:
+          # ect: part of the API keys ect1p..ect6p (CT energy), not a typo
+          ignore_words_list: ect
+          skip: tests/fixtures
