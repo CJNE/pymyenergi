@@ -10,7 +10,7 @@ on:
 jobs:
   lint:
     runs-on: "ubuntu-latest"
-    name: Black, flake8 and isort
+    name: Ruff
     steps:
       - name: Check out code from GitHub
         uses: "actions/checkout@v4.2.2"
@@ -18,11 +18,9 @@ jobs:
         uses: "actions/setup-python@v5.3.0"
         with:
           python-version: "3.13"
-      - name: Install linters
-        run: pip install black==22.3.0 flake8==7.1.1 isort==5.13.2
-      - name: Black
-        run: black --check --diff .
-      - name: Flake8
-        run: flake8 pymyenergi tests
-      - name: Isort
-        run: isort --check-only --diff --force-single-line --profile=black pymyenergi tests
+      - name: Install Ruff
+        run: pip install "$(grep '^ruff==' requirements_dev.txt)"
+      - name: Ruff check
+        run: ruff check .
+      - name: Ruff format
+        run: ruff format --check --diff .
