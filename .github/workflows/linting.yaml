@@ -1,0 +1,28 @@
+name: Linting
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: "ubuntu-latest"
+    name: Black, flake8 and isort
+    steps:
+      - name: Check out code from GitHub
+        uses: "actions/checkout@v4.2.2"
+      - name: Setup Python
+        uses: "actions/setup-python@v5.3.0"
+        with:
+          python-version: "3.13"
+      - name: Install linters
+        run: pip install black==22.3.0 flake8==7.1.1 isort==5.13.2
+      - name: Black
+        run: black --check --diff .
+      - name: Flake8
+        run: flake8 pymyenergi tests
+      - name: Isort
+        run: isort --check-only --diff --force-single-line --profile=black pymyenergi tests
