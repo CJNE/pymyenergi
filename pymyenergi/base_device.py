@@ -56,6 +56,13 @@ class CT:
         return "grid" in self._name.lower()
 
 
+def name_at(names, index):
+    """The name at a position the API gave, or None if it is missing or unknown."""
+    if isinstance(index, int) and 0 <= index < len(names):
+        return names[index]
+    return None
+
+
 class BaseDevice(ABC):
     """Base class for myenergi devices"""
 
