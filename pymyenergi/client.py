@@ -139,7 +139,10 @@ class MyenergiClient:
         if zappi_or_eddi_or_libbi is not None:
             self._totals[FREQUENCY_GRID] = zappi_or_eddi_or_libbi.supply_frequency
             self._totals[VOLTAGE_GRID] = zappi_or_eddi_or_libbi.supply_voltage
-        if self._totals.get(CT_GRID, 0) == 0 and zappi_or_eddi_or_libbi is not None:
+        # The device's own grid total (grd) is what the myenergi app shows. Summing
+        # Grid CTs misses a phase when the API leaves one CT out (ectt6 "None").
+        # Keep the CT sum only when the device sends no grd.
+        if zappi_or_eddi_or_libbi is not None and "grd" in zappi_or_eddi_or_libbi._data:
             self._totals[CT_GRID] = zappi_or_eddi_or_libbi.power_grid
         if (
             self._totals.get(CT_GENERATION, 0) == 0

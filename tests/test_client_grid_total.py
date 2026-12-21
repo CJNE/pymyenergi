@@ -31,3 +31,18 @@ def test_grid_total_uses_the_zappi_grd_value_when_a_phase_ct_is_missing():
 
     assert client.power_grid == -2279
     assert client.get_power_totals()[CT_GRID] == -2279
+
+
+def test_grid_total_sums_grid_cts_when_the_device_sends_no_grd():
+    """Without a `grd` value the grid total falls back to the sum of the Grid CTs."""
+    zappi = Zappi(
+        None,
+        10000221,
+        {"ectt1": "Grid", "ectp1": -300, "ectt2": "Grid", "ectp2": -200},
+    )
+    client = MyenergiClient(AsyncMock())
+    client.devices = {zappi.serial_number: zappi}
+
+    client._calculate_totals()
+
+    assert client.power_grid == -500
