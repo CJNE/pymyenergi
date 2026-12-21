@@ -1,0 +1,222 @@
+# Library
+
+pymyenergi is an async library built on [httpx](https://www.python-httpx.org). It needs Python 3.12 or newer and ships type information (`py.typed`), though not every method is annotated yet.
+
+| Class | Import from | Purpose |
+| --- | --- | --- |
+| `Connection` | `pymyenergi.connection` | Logs in and sends requests |
+| `MyenergiClient` | `pymyenergi.client` | Finds all devices and adds up site totals |
+| `Zappi`, `Eddi`, `Harvi`, `Libbi` | `pymyenergi.zappi` and so on | One device each |
+| `Account` | `pymyenergi.account` | Energy provider and tariff of the app account |
+
+## Connection
+
+```python
+Connection(
+    username, password, app_password=None, app_email=None, timeout=20, asyncClient=None
+)
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `username`, `password` | Hub serial number and API key |
+| `app_password`, `app_email` | Optional app login. Pass them by name: the password comes first |
+| `timeout` | Seconds to wait for each request |
+| `asyncClient` | Your own `httpx.AsyncClient`. Without it, the connection makes one |
+
+If you pass your own client, you close it. Otherwise close it when you are done: `await conn.asyncClient.aclose()`.
+
+**With an app login, creating a `Connection` logs in at once and blocks.** In async code, run it in a thread:
+
+```python
+conn = await asyncio.to_thread(
+    Connection, serial, api_key, app_password=password, app_email=email
+)
+await conn.discoverLocations()  # needed for guest accounts
+await conn.discoverHubs()  # needed for the tariff of a Libbi
+```
+
+After that, app requests renew the login token when needed. The library does not store tokens or credentials.
+
+`get`, `post`, `put` and `delete` send a request to the hub API, or to the account API with `oauth=True`. `trpc_get` and `trpc_post` use the app API. See [Backend APIs](api.md).
+
+## MyenergiClient
+
+```python
+client = MyenergiClient(conn)
+await client.refresh()  # read all devices
+await client.refresh_history_today()  # read today's energy
+print(client.power_grid, client.energy_imported)
+```
+
+| Method | What it does |
+| --- | --- |
+| `refresh()` | Read all devices, and the app settings when there is an app login |
+| `refresh_history_today()` | Read energy since midnight UTC |
+| `refresh_history(from_date, how_long, resolution)` | Read energy from a UTC date, for a number of `"hour"` or `"minute"` steps |
+| `get_devices(kind="all", refresh=True)` | Refresh, then return the devices. `refresh=False` uses the last data |
+| `get_devices_sync(kind="all")` | Return the devices of the last refresh |
+| `get_power_totals()` | Return all site totals as a dictionary |
+
+| Property | Meaning |
+| --- | --- |
+| `site_name`, `serial_number`, `firmware_version` | About the hub |
+| `power_grid` | Grid power in W. Positive is import, negative is export |
+| `power_generation`, `power_charging`, `power_battery` | Site power in W |
+| `consumption_home` | Generation + grid + battery - charging, in W |
+| `voltage_grid`, `frequency_grid` | V and Hz |
+| `energy_imported`, `energy_exported`, `energy_generated`, `energy_green` | kWh over the history period |
+
+Grid and generation power are the values the device itself reports. Only when it reports none are the CT clamps added up.
+
+Device objects are kept between refreshes, so you can hold on to them.
+
+## Devices
+
+Get devices from the client, or make one yourself when you know the serial number:
+
+```python
+zappi = Zappi(conn, 16042300)
+await zappi.refresh()
+```
+
+### All devices
+
+| Name | Meaning |
+| --- | --- |
+| `kind`, `name`, `serial_number`, `firmware_version` | About the device. `name` is only set by the client |
+| `data` | The raw API reply |
+| `ct1`, `ct2`, `ct3` | CT clamps, each with `name`, `power` (W) and `phase`. Zappi and Libbi also have `ct4` to `ct6` |
+| `ct_groups` | Power added up per CT name |
+| `refresh()` | Read this device again |
+| `refresh_history_data(from_date, how_long, resolution)` | Store energy in `history_data` |
+| `energy_today()` | Return today's energy in kWh, from midnight UTC |
+| `history_energy_hours(date_from, how_long)`, `history_energy_minutes(date_from, how_long)` | Return energy over another period |
+
+The API has no energy history for a Harvi. `energy_total` and `energy_green` (Zappi, Eddi, Libbi) are 0 until history is read.
+
+### Zappi
+
+| Property | Meaning |
+| --- | --- |
+| `status` | Paused, Charging, Boosting or Completed |
+| `plug_status` | EV Disconnected, EV Connected, Waiting for EV, EV ready to charge, Charging or Fault |
+| `charge_mode` | Fast, Eco, Eco+ or Stopped |
+| `charge_added` | kWh added this session |
+| `num_phases` | Phase setting: `1`, `3` or `auto` |
+| `priority`, `minimum_green_level` | Priority, and minimum green level in % |
+| `locked`, `lock_when_pluggedin`, `lock_when_unplugged`, `charge_when_locked`, `charge_session_allowed` | Lock settings |
+| `boost_amount`, `smart_boost_amount`, `smart_boost_start_hour`, `smart_boost_start_minute` | Boost settings. Amounts in kWh |
+| `power_grid`, `power_generated`, `supply_voltage`, `supply_frequency` | W, W, V and Hz |
+| `smartregs_charge_delay`, `being_tampered_with`, `update_available` | Smart charging delay, cover removed, firmware update |
+| `export_margin` | W, or `None` without the app login. Call `refresh_extra()` first if you made the device yourself |
+
+| Method | What it does |
+| --- | --- |
+| `set_charge_mode(mode)`, `stop_charge()` | Change the mode, or stop |
+| `start_boost(kwh)`, `stop_boost()` | Boost. Returns `False` unless in Eco or Eco+ |
+| `start_smart_boost(kwh, "07:00")` | Boost, ready by a time |
+| `set_minimum_green_level(percent)`, `set_priority(number)`, `set_phase_setting("1", "3" or "auto")` | Change a setting |
+| `unlock()` | Allow the current charge session |
+| `cancel_smartregs_charge_delay()` | Cancel the smart charging delay |
+| `set_export_margin(watts)` | 0 to 10000 in steps of 50. Needs the app login |
+
+### Eddi
+
+| Property | Meaning |
+| --- | --- |
+| `status` | Paused, Diverting, Boosting, Max temp reached or Stopped |
+| `active_heater`, `heater_priority`, `priority` | Heater 1 or 2, and device priority |
+| `temp_1`, `temp_2`, `temp_name_1`, `temp_name_2` | Probe temperatures in °C (-1 is no probe) and names |
+| `is_boosting`, `remaining_boost_time` | Boost state |
+| `consumed_session` | kWh this session |
+| `power_grid`, `power_generated`, `supply_voltage`, `supply_frequency` | W, W, V and Hz |
+
+| Method | What it does |
+| --- | --- |
+| `set_operating_mode("Normal" or "Stopped")` | Change the mode |
+| `manual_boost(target, minutes)` | Boost `heater1`, `heater2`, `relay1` or `relay2`. 0 minutes cancels |
+| `set_heater_priority(target)`, `set_priority(number)` | Change a priority |
+
+### Harvi
+
+A Harvi only measures: read `ct1`, `ct2` and `ct3`.
+
+### Libbi
+
+| Property | Meaning |
+| --- | --- |
+| `status` | Such as Idle, Charging, Discharging or a fault name |
+| `local_mode`, `get_mode_description(mode)` | Mode as the API names it, and its readable name |
+| `state_of_charge`, `battery_size`, `inverter_size` | %, kWh and kW |
+| `battery_charge`, `battery_discharge`, `grid_import`, `grid_export`, `generated` | kWh from history |
+| `charge_from_grid`, `charge_target` | App login only. The target is **read in kWh** |
+| `energy_provider`, `energy_setup` | App login only. See `Account` |
+
+| Method | What it does |
+| --- | --- |
+| `set_operating_mode("Normal", "Stopped" or "Export")`, `set_priority(number)` | Change a setting |
+| `set_charge_from_grid(bool)` | Needs the app login |
+| `set_charge_target(wh)` | Needs the app login. The target is **set in Wh** |
+| `get_tariff()`, `set_tariff(json_text)` | Same as on `Account` |
+
+## Account
+
+The tariff belongs to the account, so it works without a Libbi. It needs the app login.
+
+```python
+account = Account(conn)
+await account.refresh()
+print(account.energy_provider)
+print(await account.get_tariff())
+```
+
+`set_tariff(json_text)` replaces the whole tariff. It returns `False` if the text is not valid or the account has no tariff yet. The format is in [Tariff format](cli.md#tariff-format).
+
+## Return values
+
+- A control method returns `True` when the command was sent. `False` means it was not carried out, for example without the app login.
+- `True` does not confirm that the device acted. Refresh to see the result.
+- A status or charge mode the library does not know is `None`. The API can add values at any time.
+
+## Errors
+
+```python
+from pymyenergi.exceptions import (
+    MyenergiException,
+    TimeoutException,
+    WrongAppCredentials,
+    WrongCredentials,
+)
+
+try:
+    await client.refresh()
+except WrongAppCredentials:
+    ...  # ask for the app email and password
+except WrongCredentials:
+    ...  # ask for the API key
+except MyenergiException as err:
+    ...  # temporary problem (including TimeoutException), try again later
+```
+
+`WrongAppCredentials` is a `WrongCredentials`, so catch it first. All are a `MyenergiException`, whose `message` holds the reason:
+
+| Message | Meaning |
+| --- | --- |
+| `UNAUTHORIZED`, `NOT_FOUND`, `TOO_MANY_REQUESTS`, `SERVER_ERROR`, ... | HTTP status of the reply, also in `code` |
+| `CONNECTION_ERROR` | No connection to the server |
+| `DIRECTOR_UNREACHABLE` | The first lookup of your hub's server failed |
+| `MISSING_SERVER_NAME`, `INVALID_SERVER_NAME` | The reply did not come from a myenergi server |
+| `APP_LOGIN_REFUSED`, `APP_LOGIN_ERROR: ...` | Renewing the app login failed |
+| `APP_REPLY_NOT_JSON`, `APP_REPLY_UNEXPECTED`, `Unexpected response from ...` | The API answered something else than expected |
+
+Two cases do not use these classes yet:
+
+- A wrong app email or password when creating the `Connection` raises `botocore.exceptions.ClientError`.
+- A hub reply that is not JSON raises `ValueError`.
+
+A Zappi's app settings are optional: if reading them fails, even because the app login is refused, `refresh()` logs a warning and keeps the last export margin.
+
+## Logging
+
+The library logs to the `pymyenergi` logger. Debug logging contains serial numbers, so check it before sharing.
