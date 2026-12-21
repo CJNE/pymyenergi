@@ -1,0 +1,32 @@
+name: Typing
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mypy:
+    runs-on: "ubuntu-latest"
+    name: Mypy
+    # Report only for now: the code is partly annotated. Remove this line to
+    # make a mypy error fail the check.
+    continue-on-error: true
+    steps:
+      - name: Check out code from GitHub
+        uses: "actions/checkout@v7.0.1"
+        with:
+          persist-credentials: false
+      - name: Setup Python
+        uses: "actions/setup-python@v7.1.0"
+        with:
+          python-version: "3.13"
+      - name: Install requirements
+        run: pip install -r requirements_test.txt
+      - name: Mypy
+        run: mypy

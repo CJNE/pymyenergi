@@ -33,4 +33,11 @@ packages = ["pymyenergi"]
 version = { file = "pymyenergi/VERSION" }
 
 [tool.setuptools.package-data]
-pymyenergi = ["VERSION"]
+pymyenergi = ["VERSION", "py.typed"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["pymyenergi"]
+# Start lenient, tighten later: the code is only partly annotated
+ignore_missing_imports = true
+check_untyped_defs = false
