@@ -31,6 +31,9 @@ class ReadConnection:
         self.hub_id = hub_id
         self.urls = []
 
+    async def trpc_get(self, procedure, payload):
+        return {"config": {}}
+
     async def get(self, url, data=None, oauth=False):
         self.urls.append(url)
         if "LibbiMode" in url:

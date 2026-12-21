@@ -102,3 +102,14 @@ def test_cli_starts_without_an_event_loop():
             cli()
 
     assert exit_.value.code == 0
+
+
+@pytest.mark.asyncio
+async def test_libbi_export_margin_is_set_from_the_command_line(libbi, capsys):
+    """`myenergi libbi exportmargin 300` sets the margin and says so."""
+    libbi.set_export_margin = AsyncMock(return_value=True)
+
+    await main(arguments("libbi", "exportmargin", ["300"]))
+
+    libbi.set_export_margin.assert_awaited_once_with("300")
+    assert "Export margin was set to 300W" in capsys.readouterr().out

@@ -5,6 +5,7 @@ from pymyenergi.connection import Connection
 from . import LIBBI
 from .account import Account
 from .base_device import BaseDevice
+from .export_margin import ExportMarginMixin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,7 +95,7 @@ LIBBI_MODE_CONFIG = {
 """The myenergi app defines other modes as well (capture, charge, match), but these cannot be set"""
 
 
-class Libbi(BaseDevice):
+class Libbi(ExportMarginMixin, BaseDevice):
     """Libbi Client for myenergi API."""
 
     def __init__(self, connection: Connection, serialno, data=None) -> None:
@@ -126,6 +127,8 @@ class Libbi(BaseDevice):
             # skip the tariff, so callers that never looked it up are unaffected
             if getattr(self._connection, "hub_id", ""):
                 await self._account.refresh()
+
+            await self._refresh_export_margin()
 
     @property
     def kind(self):
