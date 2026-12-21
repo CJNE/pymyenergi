@@ -19,6 +19,7 @@ class FakeConnection:
         self.app_email = app_email
         self.app_password = app_password
         self.calls = []
+        self.post_reply = {"success": True, "commandId": "abc"}
 
     async def trpc_get(self, procedure, payload):
         self.calls.append((procedure, payload))
@@ -26,7 +27,7 @@ class FakeConnection:
 
     async def trpc_post(self, procedure, payload):
         self.calls.append((procedure, payload))
-        return {"success": True, "commandId": "abc"}
+        return self.post_reply
 
 
 async def test_export_margin_get_and_set():
@@ -40,6 +41,18 @@ async def test_export_margin_get_and_set():
         "device.userDeviceSettings.setSettings",
         {"deviceSerialNo": "16042300", "config": {"exportMargin": 100}},
     )
+
+
+@pytest.mark.parametrize("reply", [{"success": False, "commandId": "abc"}, {}, None])
+async def test_export_margin_not_confirmed_by_the_app_is_not_set(reply):
+    """If the app does not answer success: true the change is reported as failed and not remembered."""
+    conn = FakeConnection("a@b.c", "pw")
+    zappi = Zappi(conn, 16042300)
+    await zappi.refresh_extra()
+    conn.post_reply = reply
+
+    assert not await zappi.set_export_margin(100)
+    assert zappi.export_margin == 6050
 
 
 @pytest.mark.parametrize("value", [-50, 10050, 75])
