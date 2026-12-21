@@ -14,9 +14,6 @@ jobs:
   mypy:
     runs-on: "ubuntu-latest"
     name: Mypy
-    # Report only for now: the code is partly annotated. Remove this line to
-    # make a mypy error fail the check.
-    continue-on-error: true
     steps:
       - name: Check out code from GitHub
         uses: "actions/checkout@v7.0.1"
@@ -29,4 +26,7 @@ jobs:
       - name: Install requirements
         run: pip install -r requirements_test.txt
       - name: Mypy
+        # Report only for now: the code is partly annotated. Remove this line
+        # to make a mypy error fail the check.
+        continue-on-error: true
         run: mypy
