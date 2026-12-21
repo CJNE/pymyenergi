@@ -46,3 +46,39 @@ def test_grid_total_sums_grid_cts_when_the_device_sends_no_grd():
     client._calculate_totals()
 
     assert client.power_grid == -500
+
+
+def test_generation_total_uses_the_device_gen_value():
+    """Generation is the device's own `gen`, not the sum of Generation CTs."""
+    zappi = Zappi(
+        None,
+        10000221,
+        {
+            "ectt1": "Generation",
+            "ectp1": 100,
+            "ectt2": "Generation",
+            "ectp2": 200,
+            "gen": 900,
+        },
+    )
+    client = MyenergiClient(AsyncMock())
+    client.devices = {zappi.serial_number: zappi}
+
+    client._calculate_totals()
+
+    assert client.power_generation == 900
+
+
+def test_generation_total_sums_generation_cts_when_the_device_sends_no_gen():
+    """Without a `gen` value the generation total falls back to the Generation CTs."""
+    zappi = Zappi(
+        None,
+        10000221,
+        {"ectt1": "Generation", "ectp1": 100, "ectt2": "Generation", "ectp2": 200},
+    )
+    client = MyenergiClient(AsyncMock())
+    client.devices = {zappi.serial_number: zappi}
+
+    client._calculate_totals()
+
+    assert client.power_generation == 300
