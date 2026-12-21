@@ -84,3 +84,18 @@ async def test_refresh_extra_keeps_working_when_the_app_read_fails():
     await zappi.refresh_extra()
 
     assert zappi.export_margin is None
+
+
+@pytest.mark.parametrize("data", [[], 5, "x", {"config": []}, {"config": 5}])
+async def test_refresh_extra_ignores_app_settings_of_the_wrong_type(data):
+    """Settings that are not a dict with a dict `config` leave the export margin unknown; no exception."""
+
+    class OddConnection(FakeConnection):
+        async def trpc_get(self, procedure, payload):
+            return data
+
+    zappi = Zappi(OddConnection("a@b.c", "pw"), 16042300)
+
+    await zappi.refresh_extra()
+
+    assert zappi.export_margin is None
