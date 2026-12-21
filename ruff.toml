@@ -20,7 +20,6 @@ ignore = [
   # PR with a test. Remove the line when fixed.
   "B006",  # mutable default `data={}` in device classes
   "B008",  # shared `httpx.AsyncClient()` default in Connection
-  "B904",  # `raise TimeoutException()` without `from`
 ]
 
 [lint.per-file-ignores]

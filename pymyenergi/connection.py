@@ -249,10 +249,14 @@ class Connection:
                     timeout=self.timeout,
                     json=json,
                 )
-            except httpx.ReadTimeout:
+            except httpx.TimeoutException as err:
                 # Make sure to query for ASN next request, might be a server problem
                 self.do_query_asn = True
-                raise TimeoutException()
+                raise TimeoutException() from err
+            except httpx.TransportError as err:
+                # Connection refused, reset, DNS failure and so on
+                self.do_query_asn = True
+                raise MyenergiException("CONNECTION_ERROR") from err
             else:
                 _LOGGER.debug(f"GET status {response.status_code}")
                 self._checkMyenergiServerURL(response)
