@@ -614,3 +614,17 @@ async def test_unreachable_director_on_first_request_raises_a_library_error(
     httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
     server_reply(httpx_mock, SERVER_A, json={"ok": 1})
     assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
+
+
+async def test_discover_hubs_remembers_the_first_hub_id(app_connection, httpx_mock):
+    """The hub id of the account is looked up once; tariff calls need it."""
+    httpx_mock.add_response(
+        url="https://myaccount.myenergi.com/api/Product/UserHubsAndDevices",
+        json={
+            "content": {"hubs": [{"hub": {"id": "hub-1"}}, {"hub": {"id": "hub-2"}}]}
+        },
+    )
+
+    await app_connection.discoverHubs()
+
+    assert app_connection.hub_id == "hub-1"

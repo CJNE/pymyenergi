@@ -82,6 +82,7 @@ class Connection:
             self.oauth_headers = {"Authorization": f"Bearer {self.oauth.access_token}"}
         self.do_query_asn = True
         self.invitation_id = ""
+        self.hub_id = ""
         _LOGGER.debug("New connection created")
 
     def _checkMyenergiServerURL(self, response):
@@ -120,6 +121,12 @@ class Connection:
                 self.invitation_id = locs["content"][0]["invitationData"][
                     "invitationId"
                 ]
+
+    async def discoverHubs(self):
+        """Remember the id of the first hub of the account (needed for tariffs)."""
+        if self.app_email and self.app_password:
+            hubs = await self.get("/api/Product/UserHubsAndDevices", oauth=True)
+            self.hub_id = hubs["content"]["hubs"][0]["hub"]["id"]
 
     def checkAndUpdateToken(self, force=False):
         """Renew the app access token if it expired (or always, with force)."""

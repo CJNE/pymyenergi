@@ -49,6 +49,7 @@ async def main(args):
     conn = Connection(username, password, app_password, app_email)
     if app_email and app_password:
         await conn.discoverLocations()
+        await conn.discoverHubs()
     if args.debug:
         logging.root.setLevel(logging.DEBUG)
     client = MyenergiClient(conn)
@@ -121,6 +122,20 @@ async def main(args):
                         sys.exit("The charge target must be specified in Wh")
                     await device.set_charge_target(args.arg[0])
                     print(f"Charge target was set to {args.arg[0]}Wh")
+                elif args.action == "gettariff" and args.command == LIBBI:
+                    await device.refresh_extra()
+                    tariff = await device.get_tariff()
+                    if tariff is None:
+                        sys.exit("No tariff found (an app login is needed)")
+                    print(json.dumps(tariff, indent=2))
+                elif args.action == "settariff" and args.command == LIBBI:
+                    if len(args.arg) < 1:
+                        sys.exit("The new tariff must be specified, as JSON")
+                    await device.refresh_extra()
+                    if await device.set_tariff(args.arg[0]):
+                        print("Tariff was updated")
+                    else:
+                        print("Failed to update tariff")
                 elif args.action == "mingreen" and args.command == ZAPPI:
                     if len(args.arg) < 1:
                         sys.exit("A minimum green level must be provided")
@@ -280,6 +295,8 @@ def cli():
             "energy",
             "chargefromgrid",
             "chargetarget",
+            "gettariff",
+            "settariff",
         ],
     )
     subparser_libbi.add_argument("arg", nargs="*")
