@@ -108,7 +108,7 @@ class Zappi(BaseDevice):
     @property
     def is_dst(self):
         """Is DST in use"""
-        return self._data.get("dat") == 1
+        return self._data.get("dst") == 1
 
     @property
     def ct3(self):
