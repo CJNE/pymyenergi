@@ -468,3 +468,55 @@ async def test_show_tariff_without_a_tariff_prints_only_the_provider():
 
     assert "Provider: Octopus" in text
     assert "Days:" not in text
+
+
+BAND = {"fromMinutes": 0, "toMinutes": 1440, "price": 15}
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"days": [0], "tariffs": ["x"]},
+        {"days": [0], "tariffs": [{"fromMinutes": 0, "toMinutes": 1440}]},
+        {"days": [0], "tariffs": [{**BAND, "price": "15"}]},
+        {"days": [0], "tariffs": [{**BAND, "toMinutes": None}]},
+        {"days": [7], "tariffs": [BAND]},
+        {"days": ["0"], "tariffs": [BAND]},
+    ],
+)
+async def test_refresh_skips_a_malformed_tariff_block(block):
+    """A bad block from the server is ignored, so showing the tariff can not crash."""
+    hub = Hub(ReadConnection(tariffs=[block]))
+
+    await hub.refresh_tariff()
+
+    assert hub.energy_setup is None
+    assert await hub.get_tariff() is None
+    assert "Days:" not in hub.show_tariff()
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"days": [False, True, 2, 3, 4, 5, 6], "default_price": 15},
+        {"days": [0, 1, 2, 3, 4, 5, 6], "default_price": True},
+        {
+            "days": [0, 1, 2, 3, 4, 5, 6],
+            "default_price": 15,
+            "bands": [{"from": False, "to": 60, "price": 1}],
+        },
+        {
+            "days": [0, 1, 2, 3, 4, 5, 6],
+            "default_price": 15,
+            "bands": [{"from": 0, "to": 60, "price": True}],
+        },
+    ],
+)
+async def test_set_tariff_refuses_true_and_false_as_numbers(block):
+    """JSON true and false are not days, times or prices."""
+    conn = ReadConnection()
+    hub = Hub(conn)
+    await hub.refresh_tariff()
+
+    assert await hub.set_tariff(json.dumps([block])) is False
+    conn.post.assert_not_awaited()

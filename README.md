@@ -53,12 +53,12 @@ app_password=your-app-password
 
 ```
 usage: myenergi [-h] [-u USERNAME] [-p PASSWORD] [-e APP_EMAIL] [-a APP_PASSWORD] [-d] [-j] [--skip-oauth]
-                {list,overview,zappi,eddi,harvi,libbi} ...
+                {list,overview,zappi,eddi,harvi,libbi,tariff} ...
 
 myenergi CLI.
 
 positional arguments:
-  {list,overview,zappi,eddi,harvi,libbi}
+  {list,overview,zappi,eddi,harvi,libbi,tariff}
                         sub-command help
     list                list devices
     overview            show overview
@@ -66,6 +66,7 @@ positional arguments:
     eddi                use eddi --help for available commands
     harvi               use harvi --help for available commands
     libbi               use libbi --help for available commands
+    tariff              use tariff --help for available commands
 
 optional arguments:
   -h, --help            show this help message and exit
