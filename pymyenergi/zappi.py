@@ -210,18 +210,18 @@ class Zappi(BaseDevice):
 
     @property
     def smart_boost_start_hour(self):
-        """Smart boost starting at hour (0 when the Zappi leaves it out)"""
-        return self._data.get("sbh", 0)
+        """Smart boost starting at hour, None if the Zappi does not send it"""
+        return self._data.get("sbh")
 
     @property
     def smart_boost_start_minute(self):
         """Smart boost starting at minute"""
-        return self._data.get("sbm", 0)
+        return self._data.get("sbm")
 
     @property
     def smart_boost_amount(self):
         """Smart boost amount of energy to add"""
-        return self._data.get("sbk", 0)
+        return self._data.get("sbk")
 
     @property
     def energy_boost(self):
@@ -251,7 +251,7 @@ class Zappi(BaseDevice):
     @property
     def boost_amount(self):
         """Boost amount of energy to add"""
-        return self._data.get("tbk", 0)
+        return self._data.get("tbk")
 
     # The following properties are have unknown purpose, names will change once known
     @property
@@ -363,12 +363,21 @@ class Zappi(BaseDevice):
         for key in self.ct_keys:
             ret = ret + f"Energy {key} {self.history_data.get(key, 0)}Wh\n"
         ret = ret + "\n"
-        ret = ret + f"Boost with {self.boost_amount}kWh\n"
-        ret = ret + "Smart Boost start at"
+        if self.boost_amount is None:
+            ret = ret + "Boost: not set\n"
+        else:
+            ret = ret + f"Boost with {self.boost_amount}kWh\n"
+        # These values stay stored after a smart boost ends, they do not say
+        # that a boost is running
         hour = self.smart_boost_start_hour
         minute = self.smart_boost_start_minute
-        ret = ret + f" {hour:02d}:{minute:02d}"
-        ret = ret + f" add {self.smart_boost_amount}kWh\n"
+        amount = self.smart_boost_amount
+        if hour is None or minute is None or amount is None:
+            ret = ret + "Smart boost setting: not set\n"
+        else:
+            ret = (
+                ret + f"Smart boost setting: {hour:02d}:{minute:02d} add {amount}kWh\n"
+            )
         ret = ret + f"Minimum green level: {self.minimum_green_level}%\n"
         ret = ret + f"Smartregs charge delay: {self.smartregs_charge_delay}\n"
         ret = ret + f"Being tampered with: {self.being_tampered_with}\n"
