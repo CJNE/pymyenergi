@@ -193,7 +193,6 @@ Currently supported features:
 - Change priority of Libbi
 - Enable/Disable charging from the grid
 - Set charge target (in Wh)
-- Get and set the tariff (needs the app login)
 
 ## CLI examples:
 
@@ -204,8 +203,16 @@ myenergi libbi priority 1
 myenergi libbi energy
 myenergi libbi chargefromgrid false
 myenergi libbi chargetarget 10200
-myenergi libbi gettariff
-myenergi libbi settariff '<tariff as JSON>'
+```
+
+## Tariff
+
+The tariff belongs to the hub, so it works without a Libbi. It needs the app login.
+
+```bash
+myenergi tariff show
+myenergi --json tariff show
+myenergi tariff set '<tariff as JSON>'
 ```
 
 Tariff specification

@@ -3,13 +3,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from pymyenergi.account import Account
+from pymyenergi.client import MyenergiClient
 from pymyenergi.exceptions import MyenergiException
+from pymyenergi.hub import Hub
 
 pytestmark = pytest.mark.asyncio
 
 
-class MockAccountConnection:
+class MockConnection:
     def __init__(self, app_email="user@example.com", app_password="password"):
         self.app_email = app_email
         self.app_password = app_password
@@ -18,9 +19,9 @@ class MockAccountConnection:
 
 async def test_set_tariff_accepts_all_days_once():
     """Tariff should validate when all days are represented exactly once."""
-    conn = MockAccountConnection()
-    account = Account(conn)
-    account.energy_setup_id = "setup-1"
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
     tariff = [
         {
             "default_price": 15.0,
@@ -34,15 +35,15 @@ async def test_set_tariff_accepts_all_days_once():
         },
     ]
 
-    assert await account.set_tariff(json.dumps(tariff)) is True
+    assert await hub.set_tariff(json.dumps(tariff)) is True
     conn.post.assert_awaited_once()
 
 
 async def test_set_tariff_rejects_missing_days():
     """Tariff should fail validation when not all days are present."""
-    conn = MockAccountConnection()
-    account = Account(conn)
-    account.energy_setup_id = "setup-1"
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
     tariff = [
         {
             "default_price": 15.0,
@@ -51,14 +52,14 @@ async def test_set_tariff_rejects_missing_days():
         },
     ]
 
-    assert await account.set_tariff(json.dumps(tariff)) is False
+    assert await hub.set_tariff(json.dumps(tariff)) is False
 
 
 async def test_set_tariff_rejects_duplicate_days():
     """Tariff should fail validation when a day appears more than once."""
-    conn = MockAccountConnection()
-    account = Account(conn)
-    account.energy_setup_id = "setup-1"
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
     tariff = [
         {
             "default_price": 15.0,
@@ -72,15 +73,15 @@ async def test_set_tariff_rejects_duplicate_days():
         },
     ]
 
-    assert await account.set_tariff(json.dumps(tariff)) is False
+    assert await hub.set_tariff(json.dumps(tariff)) is False
 
 
 async def test_set_tariff_translates_to_remote_api_format():
     """Tariff bands should be translated to full-day remote API tariff slots."""
-    conn = MockAccountConnection()
-    account = Account(conn)
-    account.energy_setup_id = "setup-1"
-    account.energy_setup_id = 12345
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
+    hub.energy_setup_id = 12345
     tariff = [
         {
             "default_price": 15.0,
@@ -94,10 +95,10 @@ async def test_set_tariff_translates_to_remote_api_format():
         },
     ]
 
-    ok = await account.set_tariff(json.dumps(tariff))
+    ok = await hub.set_tariff(json.dumps(tariff))
 
     assert ok is True
-    assert account.energy_setup == [
+    assert hub.energy_setup == [
         {
             "days": [0, 1, 2],
             "tariffs": [
@@ -118,16 +119,16 @@ async def test_set_tariff_translates_to_remote_api_format():
     ]
     conn.post.assert_awaited_once_with(
         "/api/EnergySetup/SaveDualTariffEnergyPrices",
-        data=account.energy_setup,
+        data=hub.energy_setup,
         oauth=True,
     )
 
 
 async def test_set_tariff_requires_app_credentials():
     """Tariff update should fail when app credentials are not configured."""
-    conn = MockAccountConnection(app_email=None, app_password=None)
-    account = Account(conn)
-    account.energy_setup_id = "setup-1"
+    conn = MockConnection(app_email=None, app_password=None)
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
     tariff = [
         {
             "default_price": 15.0,
@@ -141,15 +142,15 @@ async def test_set_tariff_requires_app_credentials():
         },
     ]
 
-    assert await account.set_tariff(json.dumps(tariff)) is False
+    assert await hub.set_tariff(json.dumps(tariff)) is False
     conn.post.assert_not_awaited()
 
 
 async def test_set_tariff_no_default_price_with_full_coverage():
     """Tariff without default_price should be accepted when bands cover the full day."""
-    conn = MockAccountConnection()
-    account = Account(conn)
-    account.energy_setup_id = "setup-1"
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
     tariff = [
         {
             "days": [0, 1, 2],
@@ -166,15 +167,15 @@ async def test_set_tariff_no_default_price_with_full_coverage():
         },
     ]
 
-    assert await account.set_tariff(json.dumps(tariff)) is True
+    assert await hub.set_tariff(json.dumps(tariff)) is True
     conn.post.assert_awaited_once()
 
 
 async def test_set_tariff_no_default_price_with_gap_fails():
     """Tariff without default_price should fail when bands leave a gap."""
-    conn = MockAccountConnection()
-    account = Account(conn)
-    account.energy_setup_id = "setup-1"
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
     tariff = [
         {
             "days": [0, 1, 2],
@@ -191,17 +192,17 @@ async def test_set_tariff_no_default_price_with_gap_fails():
         },
     ]
 
-    assert await account.set_tariff(json.dumps(tariff)) is False
+    assert await hub.set_tariff(json.dumps(tariff)) is False
     conn.post.assert_not_awaited()
 
 
 async def test_get_tariff_condenses_to_default_price():
     """get_tariff should identify the most-used price as default and omit its bands."""
-    conn = MockAccountConnection()
-    account = Account(conn)
-    account.energy_setup_id = "setup-1"
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
     # Simulate cached energy_setup (remote API format).
-    account.energy_setup = [
+    hub.energy_setup = [
         {
             "days": [0, 1, 2],
             "tariffs": [
@@ -219,7 +220,7 @@ async def test_get_tariff_condenses_to_default_price():
         },
     ]
 
-    result = await account.get_tariff()
+    result = await hub.get_tariff()
 
     assert result == [
         {
@@ -237,8 +238,8 @@ async def test_get_tariff_condenses_to_default_price():
 
 async def test_get_tariff_ignores_a_block_without_bands():
     """A day group with no price bands has no usable tariff; the others are kept."""
-    account = Account(AsyncMock())
-    account.energy_setup = [
+    hub = Hub(AsyncMock())
+    hub.energy_setup = [
         {"days": [1, 2], "tariffs": []},
         {
             "days": [0, 6],
@@ -249,7 +250,7 @@ async def test_get_tariff_ignores_a_block_without_bands():
         },
     ]
 
-    assert await account.get_tariff() == [
+    assert await hub.get_tariff() == [
         {
             "days": [0, 6],
             "default_price": 15,
@@ -260,14 +261,14 @@ async def test_get_tariff_ignores_a_block_without_bands():
 
 async def test_get_tariff_is_none_when_no_block_has_bands():
     """If every block is empty there is no usable tariff."""
-    account = Account(AsyncMock())
-    account.energy_setup = [{"days": [0, 1], "tariffs": []}]
+    hub = Hub(AsyncMock())
+    hub.energy_setup = [{"days": [0, 1], "tariffs": []}]
 
-    assert await account.get_tariff() is None
+    assert await hub.get_tariff() is None
 
 
 class ReadConnection:
-    """Answers the app reads that Account.refresh makes."""
+    """Answers the app reads that Hub.refresh_tariff makes."""
 
     def __init__(self, tariffs=None, hub_id="hub1"):
         self.app_email = "user@example.com"
@@ -298,25 +299,25 @@ class ReadConnection:
 
 
 async def test_refresh_reads_the_provider_and_tariff_of_the_hub():
-    """refresh() reads the energy provider and tariff of the known hub; band ids are dropped."""
+    """refresh_tariff() reads the energy provider and tariff of the known hub; band ids are dropped."""
     conn = ReadConnection()
-    account = Account(conn)
+    hub = Hub(conn)
 
-    await account.refresh()
+    await hub.refresh_tariff()
 
-    assert account.energy_provider == {"energyProvider": "Octopus", "tariffName": "Go"}
-    assert account.energy_setup_id == "abc"
-    assert account.energy_setup[0]["days"] == [0, 1, 2, 3, 4, 5, 6]
-    assert "id" not in account.energy_setup[0]["tariffs"][0]
+    assert hub.energy_provider == {"energyProvider": "Octopus", "tariffName": "Go"}
+    assert hub.energy_setup_id == "abc"
+    assert hub.energy_setup[0]["days"] == [0, 1, 2, 3, 4, 5, 6]
+    assert "id" not in hub.energy_setup[0]["tariffs"][0]
     assert all("hubId=hub1" in url for url in conn.urls)
 
 
 async def test_refresh_looks_up_the_hub_when_it_is_not_known():
-    """Without a hub id the account finds the hub itself before reading the tariff."""
+    """Without a hub id the hub looks up its id before reading the tariff."""
     conn = ReadConnection(hub_id="")
-    account = Account(conn)
+    hub = Hub(conn)
 
-    await account.refresh()
+    await hub.refresh_tariff()
 
     assert all("hubId=hub-found" in url for url in conn.urls)
 
@@ -325,46 +326,46 @@ async def test_refresh_without_app_login_reads_nothing():
     """Without app credentials nothing is requested and the data stays empty."""
     conn = ReadConnection()
     conn.app_email = None
-    account = Account(conn)
+    hub = Hub(conn)
 
-    await account.refresh()
+    await hub.refresh_tariff()
 
     assert conn.urls == []
-    assert account.energy_setup is None
+    assert hub.energy_setup is None
 
 
 async def test_refresh_without_a_tariff_on_the_account():
     """An empty tariff answer means no tariff; it must not raise."""
-    account = Account(ReadConnection(tariffs=[]))
+    hub = Hub(ReadConnection(tariffs=[]))
 
-    await account.refresh()
+    await hub.refresh_tariff()
 
-    assert account.energy_provider is not None
-    assert account.energy_setup is None
-    assert account.energy_setup_id is None
-    assert await account.get_tariff() is None
+    assert hub.energy_provider is not None
+    assert hub.energy_setup is None
+    assert hub.energy_setup_id is None
+    assert await hub.get_tariff() is None
 
 
 async def test_refresh_clears_a_tariff_that_was_removed():
     """A tariff seen earlier is forgotten when the account no longer has one."""
-    account = Account(ReadConnection(tariffs=[]))
-    account.energy_setup = [{"days": [0], "tariffs": []}]
-    account.energy_setup_id = "old"
+    hub = Hub(ReadConnection(tariffs=[]))
+    hub.energy_setup = [{"days": [0], "tariffs": []}]
+    hub.energy_setup_id = "old"
 
-    await account.refresh()
+    await hub.refresh_tariff()
 
-    assert account.energy_setup is None
-    assert account.energy_setup_id is None
+    assert hub.energy_setup is None
+    assert hub.energy_setup_id is None
 
 
 async def test_set_tariff_without_a_tariff_on_the_account_is_refused():
     """Saving needs the id of the existing tariff setup; without one nothing is sent."""
     conn = ReadConnection(tariffs=[])
-    account = Account(conn)
-    await account.refresh()
+    hub = Hub(conn)
+    await hub.refresh_tariff()
     tariff = [{"days": [0, 1, 2, 3, 4, 5, 6], "default_price": 15, "bands": []}]
 
-    assert await account.set_tariff(json.dumps(tariff)) is False
+    assert await hub.set_tariff(json.dumps(tariff)) is False
     conn.post.assert_not_awaited()
 
 
@@ -372,12 +373,12 @@ async def test_refresh_does_not_change_the_reply_it_was_given():
     """The band ids are dropped from a copy; the reply of the connection stays as it was."""
     conn = ReadConnection()
     reply = conn.tariffs
-    account = Account(conn)
+    hub = Hub(conn)
 
-    await account.refresh()
+    await hub.refresh_tariff()
 
     assert reply[0]["tariffs"][0]["id"] == "x"
-    assert "id" not in account.energy_setup[0]["tariffs"][0]
+    assert "id" not in hub.energy_setup[0]["tariffs"][0]
 
 
 async def test_refresh_keeps_a_band_without_an_id():
@@ -386,11 +387,11 @@ async def test_refresh_keeps_a_band_without_an_id():
     conn = ReadConnection(
         tariffs=[{"energySetupId": "abc", "days": [0, 1], "tariffs": [band]}]
     )
-    account = Account(conn)
+    hub = Hub(conn)
 
-    await account.refresh()
+    await hub.refresh_tariff()
 
-    assert account.energy_setup == [{"days": [0, 1], "tariffs": [band]}]
+    assert hub.energy_setup == [{"days": [0, 1], "tariffs": [band]}]
 
 
 async def test_refresh_skips_a_tariff_block_with_missing_fields():
@@ -401,27 +402,27 @@ async def test_refresh_skips_a_tariff_block_with_missing_fields():
         "tariffs": [{"id": "x", "fromMinutes": 0, "toMinutes": 1440, "price": 15}],
     }
     conn = ReadConnection(tariffs=[{"energySetupId": "abc"}, "nonsense", good])
-    account = Account(conn)
+    hub = Hub(conn)
 
-    await account.refresh()
+    await hub.refresh_tariff()
 
-    assert account.energy_setup == [
+    assert hub.energy_setup == [
         {
             "days": [0, 1],
             "tariffs": [{"fromMinutes": 0, "toMinutes": 1440, "price": 15}],
         }
     ]
-    assert account.energy_setup_id == "abc"
+    assert hub.energy_setup_id == "abc"
 
 
 async def test_refresh_without_a_setup_id_has_no_setup_id():
     """A tariff block without energySetupId gives no id (saving is then refused), not a crash."""
     conn = ReadConnection(tariffs=[{"days": [0], "tariffs": []}])
-    account = Account(conn)
+    hub = Hub(conn)
 
-    await account.refresh()
+    await hub.refresh_tariff()
 
-    assert account.energy_setup_id is None
+    assert hub.energy_setup_id is None
 
 
 @pytest.mark.parametrize("reply", [{}, {"error": "denied"}, [], None])
@@ -429,7 +430,41 @@ async def test_refresh_with_a_reply_without_content_is_an_error(reply):
     """An HTTP 200 whose body has no content (an error object) raises MyenergiException."""
     conn = ReadConnection()
     conn.get = AsyncMock(return_value=reply)
-    account = Account(conn)
+    hub = Hub(conn)
 
     with pytest.raises(MyenergiException):
-        await account.refresh()
+        await hub.refresh_tariff()
+
+
+async def test_the_client_has_a_hub_that_uses_its_connection():
+    """client.hub reads the tariff over the same connection as the devices."""
+    conn = ReadConnection()
+    client = MyenergiClient(conn)
+
+    await client.hub.refresh_tariff()
+
+    assert client.hub.energy_provider["tariffName"] == "Go"
+
+
+async def test_show_tariff_prints_the_provider_and_the_price_table():
+    """show_tariff() lists the provider, the days and a row for each price."""
+    hub = Hub(ReadConnection())
+    await hub.refresh_tariff()
+
+    text = hub.show_tariff()
+
+    assert "Provider: Octopus" in text
+    assert "Tariff: Go" in text
+    assert "Days: Sun Mon Tue Wed Thu Fri Sat" in text
+    assert " 15p |XXXXXXXXXXXX" in text
+
+
+async def test_show_tariff_without_a_tariff_prints_only_the_provider():
+    """An account without price bands still shows its provider."""
+    hub = Hub(ReadConnection(tariffs=[]))
+    await hub.refresh_tariff()
+
+    text = hub.show_tariff()
+
+    assert "Provider: Octopus" in text
+    assert "Days:" not in text

@@ -25,6 +25,28 @@ logging.basicConfig()
 logging.root.setLevel(logging.WARNING)
 
 
+async def tariff_command(hub, args):
+    """`myenergi tariff show` and `myenergi tariff set <json>`"""
+    if args.action == "set" and not args.arg:
+        sys.exit("The new tariff must be specified, as JSON")
+    await hub.refresh_tariff()
+    if args.action == "set":
+        if await hub.set_tariff(args.arg[0]):
+            print("Tariff was updated")
+        else:
+            print("Failed to update tariff")
+        return
+    if hub.energy_provider is None:
+        sys.exit("No tariff found (an app login is needed)")
+    if not args.json:
+        print(hub.show_tariff())
+        return
+    tariff = await hub.get_tariff()
+    if tariff is None:
+        sys.exit("No tariff is set up")
+    print(json.dumps(tariff, indent=2))
+
+
 async def main(args):
     # handle --version first; no need to authenticate for this
     if args.version:
@@ -34,13 +56,13 @@ async def main(args):
         print(version)
         sys.exit(0)
     # no need to ask for a login if we don't know what to do
-    if args.command not in [ZAPPI, EDDI, HARVI, LIBBI, "list", "overview"]:
+    if args.command not in [ZAPPI, EDDI, HARVI, LIBBI, "list", "overview", "tariff"]:
         sys.exit("Dont know what to do, type myenergi --help form available commands")
     username = args.username or input("Please enter your hub serial number: ")
     password = args.password or getpass(prompt="Password (apikey): ")
     if not args.skip_oauth:
         app_email = args.app_email or input(
-            "App email (enter to skip; only needed for libbi and zappi export margin): "
+            "App email (enter to skip; only needed for libbi, tariff and zappi export margin): "
         )
         if app_email:
             app_password = args.app_password or getpass(prompt="App password: ")
@@ -67,6 +89,8 @@ async def main(args):
         elif args.command == "overview":
             out = await client.show()
             print(out)
+        elif args.command == "tariff":
+            await tariff_command(client.hub, args)
         else:
             if args.serial is None:
                 devices = await client.get_devices(args.command)
@@ -129,20 +153,6 @@ async def main(args):
                         print(f"Charge target was set to {args.arg[0]}Wh")
                     else:
                         print("Could not set charge target, an app login is needed")
-                elif args.action == "gettariff" and args.command == LIBBI:
-                    await device.refresh_extra()
-                    tariff = await device.get_tariff()
-                    if tariff is None:
-                        sys.exit("No tariff found (an app login is needed)")
-                    print(json.dumps(tariff, indent=2))
-                elif args.action == "settariff" and args.command == LIBBI:
-                    if len(args.arg) < 1:
-                        sys.exit("The new tariff must be specified, as JSON")
-                    await device.refresh_extra()
-                    if await device.set_tariff(args.arg[0]):
-                        print("Tariff was updated")
-                    else:
-                        print("Failed to update tariff")
                 elif args.action == "mingreen" and args.command == ZAPPI:
                     if len(args.arg) < 1:
                         sys.exit("A minimum green level must be provided")
@@ -298,11 +308,15 @@ def cli():
             "energy",
             "chargefromgrid",
             "chargetarget",
-            "gettariff",
-            "settariff",
         ],
     )
     subparser_libbi.add_argument("arg", nargs="*")
+
+    subparser_tariff = subparsers.add_parser(
+        "tariff", help="use tariff --help for available commands"
+    )
+    subparser_tariff.add_argument("action", choices=["show", "set"])
+    subparser_tariff.add_argument("arg", nargs="*")
 
     args = parser.parse_args()
 
