@@ -162,3 +162,23 @@ async def test_tariff_set_saves_the_tariff(hub, capsys):
     hub.refresh_tariff.assert_awaited_once()
     hub.set_tariff.assert_awaited_once_with("[]")
     assert "Tariff was updated" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("word", "value"), [("true", True), ("false", False), ("False", False)]
+)
+@pytest.mark.asyncio
+async def test_libbi_charge_from_grid_is_passed_as_a_bool(libbi, word, value):
+    """The word false reaches the Libbi as False: as text it would count as on."""
+    await main(arguments("libbi", "chargefromgrid", arg=[word]))
+
+    libbi.set_charge_from_grid.assert_awaited_once()
+    assert libbi.set_charge_from_grid.await_args.args[0] is value
+
+
+@pytest.mark.asyncio
+async def test_libbi_charge_target_is_passed_as_a_number(libbi):
+    """The Libbi keeps the target and divides it by 1000, so it needs a number."""
+    await main(arguments("libbi", "chargetarget", arg=["10200"]))
+
+    libbi.set_charge_target.assert_awaited_once_with(10200)
