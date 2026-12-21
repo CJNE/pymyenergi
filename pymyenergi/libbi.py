@@ -3,8 +3,8 @@ import logging
 from pymyenergi.connection import Connection
 
 from . import LIBBI
-from .account import Account
 from .base_device import BaseDevice
+from .tariff import Tariff
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -100,7 +100,7 @@ class Libbi(BaseDevice):
     def __init__(self, connection: Connection, serialno, data=None) -> None:
         self.history_data = {}
         self._extra_data = {}
-        self._account = Account(connection)
+        self._tariff = Tariff(connection)
         super().__init__(connection, serialno, data)
 
     async def refresh_extra(self):
@@ -125,7 +125,7 @@ class Libbi(BaseDevice):
             # The tariff needs the hub id (Connection.discoverHubs); without it
             # skip the tariff, so callers that never looked it up are unaffected
             if getattr(self._connection, "hub_id", ""):
-                await self._account.refresh()
+                await self._tariff.refresh()
 
     @property
     def kind(self):
@@ -276,7 +276,7 @@ class Libbi(BaseDevice):
     def energy_provider(self):
         """Energy provider information"""
         if self._connection.app_email and self._connection.app_password:
-            return self._account.energy_provider
+            return self._tariff.energy_provider
         else:
             return None
 
@@ -284,7 +284,7 @@ class Libbi(BaseDevice):
     def energy_setup_id(self):
         """Energy setup ID"""
         if self._connection.app_email and self._connection.app_password:
-            return self._account.energy_setup_id
+            return self._tariff.energy_setup_id
         else:
             return None
 
@@ -292,7 +292,7 @@ class Libbi(BaseDevice):
     def energy_setup(self):
         """Energy setup information"""
         if self._connection.app_email and self._connection.app_password:
-            return self._account.energy_setup
+            return self._tariff.energy_setup
         else:
             return None
 
@@ -351,11 +351,11 @@ class Libbi(BaseDevice):
 
     async def get_tariff(self):
         """Get tariff (price bands, slots)"""
-        return await self._account.get_tariff()
+        return await self._tariff.get_tariff()
 
     async def set_tariff(self, tariff):
         """Set tariff (price bands, slots)"""
-        return await self._account.set_tariff(tariff)
+        return await self._tariff.set_tariff(tariff)
 
     def showTariff(self):
         # return the tariff settings in a human readable format

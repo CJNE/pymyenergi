@@ -13,8 +13,8 @@ def _content(reply, url):
     return reply["content"]
 
 
-class Account:
-    """The myenergi app account: energy provider and tariff.
+class Tariff:
+    """The energy provider and tariff of a myenergi app account.
 
     Needs the app login (app_email and app_password) on the connection.
     """
