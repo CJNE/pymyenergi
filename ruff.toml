@@ -15,10 +15,6 @@ select = [
 ]
 ignore = [
   "E501",  # long lines are left to the formatter
-  # Known issues in existing code. Fixing them changes behaviour (shared
-  # httpx client, mutable defaults, exception chaining), so each needs its own
-  # PR with a test. Remove the line when fixed.
-  "B008",  # shared `httpx.AsyncClient()` default in Connection
 ]
 
 [lint.per-file-ignores]

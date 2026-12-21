@@ -656,3 +656,23 @@ async def test_discover_hubs_remembers_the_first_hub_id(app_connection, httpx_mo
     await app_connection.discoverHubs()
 
     assert app_connection.hub_id == "hub-1"
+
+
+async def test_each_connection_gets_its_own_http_client():
+    """Without a client passed in, every Connection makes its own; one is not shared at import."""
+    first = Connection("10000000", "key")
+    second = Connection("10000001", "key")
+
+    assert first.asyncClient is not second.asyncClient
+    await first.asyncClient.aclose()
+    await second.asyncClient.aclose()
+
+
+async def test_a_client_passed_in_is_used(connection):
+    """A caller (Home Assistant) can pass its own client, which is then used as is."""
+    assert isinstance(connection.asyncClient, httpx.AsyncClient)
+    other = httpx.AsyncClient()
+    try:
+        assert Connection("1", "k", asyncClient=other).asyncClient is other
+    finally:
+        await other.aclose()
