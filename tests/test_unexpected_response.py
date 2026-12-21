@@ -1,5 +1,5 @@
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 
 import pytest
 
@@ -48,7 +48,7 @@ async def test_history_error_body_raises_myenergi_exception():
     conn = FakeConnection({"/cgi-jdayhour-": ERROR_BODY})
     zappi = Zappi(conn, 12345678, {"sno": 12345678})
     with pytest.raises(MyenergiException, match="Server busy"):
-        await zappi.refresh_history_data(datetime.now(timezone.utc), 24, HOUR)
+        await zappi.refresh_history_data(datetime.now(UTC), 24, HOUR)
 
 
 def test_exception_messages_are_never_empty():
