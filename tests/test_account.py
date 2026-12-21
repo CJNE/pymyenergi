@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from pymyenergi.account import Account
+from pymyenergi.exceptions import MyenergiException
 
 pytestmark = pytest.mark.asyncio
 
@@ -365,3 +366,70 @@ async def test_set_tariff_without_a_tariff_on_the_account_is_refused():
 
     assert await account.set_tariff(json.dumps(tariff)) is False
     conn.post.assert_not_awaited()
+
+
+async def test_refresh_does_not_change_the_reply_it_was_given():
+    """The band ids are dropped from a copy; the reply of the connection stays as it was."""
+    conn = ReadConnection()
+    reply = conn.tariffs
+    account = Account(conn)
+
+    await account.refresh()
+
+    assert reply[0]["tariffs"][0]["id"] == "x"
+    assert "id" not in account.energy_setup[0]["tariffs"][0]
+
+
+async def test_refresh_keeps_a_band_without_an_id():
+    """A band the server sends without an id is no reason to fail."""
+    band = {"fromMinutes": 0, "toMinutes": 1440, "price": 15}
+    conn = ReadConnection(
+        tariffs=[{"energySetupId": "abc", "days": [0, 1], "tariffs": [band]}]
+    )
+    account = Account(conn)
+
+    await account.refresh()
+
+    assert account.energy_setup == [{"days": [0, 1], "tariffs": [band]}]
+
+
+async def test_refresh_skips_a_tariff_block_with_missing_fields():
+    """A block without days or bands is skipped; the others are kept."""
+    good = {
+        "energySetupId": "abc",
+        "days": [0, 1],
+        "tariffs": [{"id": "x", "fromMinutes": 0, "toMinutes": 1440, "price": 15}],
+    }
+    conn = ReadConnection(tariffs=[{"energySetupId": "abc"}, "nonsense", good])
+    account = Account(conn)
+
+    await account.refresh()
+
+    assert account.energy_setup == [
+        {
+            "days": [0, 1],
+            "tariffs": [{"fromMinutes": 0, "toMinutes": 1440, "price": 15}],
+        }
+    ]
+    assert account.energy_setup_id == "abc"
+
+
+async def test_refresh_without_a_setup_id_has_no_setup_id():
+    """A tariff block without energySetupId gives no id (saving is then refused), not a crash."""
+    conn = ReadConnection(tariffs=[{"days": [0], "tariffs": []}])
+    account = Account(conn)
+
+    await account.refresh()
+
+    assert account.energy_setup_id is None
+
+
+@pytest.mark.parametrize("reply", [{}, {"error": "denied"}, [], None])
+async def test_refresh_with_a_reply_without_content_is_an_error(reply):
+    """An HTTP 200 whose body has no content (an error object) raises MyenergiException."""
+    conn = ReadConnection()
+    conn.get = AsyncMock(return_value=reply)
+    account = Account(conn)
+
+    with pytest.raises(MyenergiException):
+        await account.refresh()
