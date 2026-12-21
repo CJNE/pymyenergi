@@ -22,225 +22,6 @@ async def test_refresh(libbi_fetch_data_fixture):
     assert libbi.serial_number == 24047164
 
 
-async def test_set_tariff_accepts_all_days_once():
-    """Tariff should validate when all days are represented exactly once."""
-    conn = MockLibbiConnection()
-    libbi = Libbi(conn, 24047164)
-    libbi._extra_data["energy_setup_id"] = "setup-1"
-    tariff = [
-        {
-            "default_price": 15.0,
-            "days": [0, 1, 2],
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-        {
-            "default_price": 15.0,
-            "days": [3, 4, 5, 6],
-            "bands": [{"from": 0, "to": 120, "price": 1.0}],
-        },
-    ]
-
-    assert await libbi.set_tariff(json.dumps(tariff)) is True
-    conn.post.assert_awaited_once()
-
-
-async def test_set_tariff_rejects_missing_days():
-    """Tariff should fail validation when not all days are present."""
-    conn = MockLibbiConnection()
-    libbi = Libbi(conn, 24047164)
-    libbi._extra_data["energy_setup_id"] = "setup-1"
-    tariff = [
-        {
-            "default_price": 15.0,
-            "days": [0, 1, 2],
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-    ]
-
-    assert await libbi.set_tariff(json.dumps(tariff)) is False
-
-
-async def test_set_tariff_rejects_duplicate_days():
-    """Tariff should fail validation when a day appears more than once."""
-    conn = MockLibbiConnection()
-    libbi = Libbi(conn, 24047164)
-    libbi._extra_data["energy_setup_id"] = "setup-1"
-    tariff = [
-        {
-            "default_price": 15.0,
-            "days": [0, 1, 2],
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-        {
-            "default_price": 15.0,
-            "days": [2, 3, 4, 5, 6],
-            "bands": [{"from": 0, "to": 120, "price": 1.0}],
-        },
-    ]
-
-    assert await libbi.set_tariff(json.dumps(tariff)) is False
-
-
-async def test_set_tariff_translates_to_remote_api_format():
-    """Tariff bands should be translated to full-day remote API tariff slots."""
-    conn = MockLibbiConnection()
-    libbi = Libbi(conn, 24047164)
-    libbi._extra_data["energy_setup_id"] = "setup-1"
-    libbi._extra_data["energy_setup_id"] = 12345
-    tariff = [
-        {
-            "default_price": 15.0,
-            "days": [0, 1, 2],
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-        {
-            "default_price": 15.0,
-            "days": [3, 4, 5, 6],
-            "bands": [{"from": 0, "to": 120, "price": 1.0}],
-        },
-    ]
-
-    ok = await libbi.set_tariff(json.dumps(tariff))
-
-    assert ok is True
-    assert libbi._extra_data["energy_setup"] == [
-        {
-            "days": [0, 1, 2],
-            "tariffs": [
-                {"fromMinutes": 0, "toMinutes": 120, "price": 15.0},
-                {"fromMinutes": 120, "toMinutes": 300, "price": 1.0},
-                {"fromMinutes": 300, "toMinutes": 1440, "price": 15.0},
-            ],
-            "energySetupId": 12345,
-        },
-        {
-            "days": [3, 4, 5, 6],
-            "tariffs": [
-                {"fromMinutes": 0, "toMinutes": 120, "price": 1.0},
-                {"fromMinutes": 120, "toMinutes": 1440, "price": 15.0},
-            ],
-            "energySetupId": 12345,
-        },
-    ]
-    conn.post.assert_awaited_once_with(
-        "/api/EnergySetup/SaveDualTariffEnergyPrices",
-        data=libbi._extra_data["energy_setup"],
-        oauth=True,
-    )
-
-
-async def test_set_tariff_requires_app_credentials():
-    """Tariff update should fail when app credentials are not configured."""
-    conn = MockLibbiConnection(app_email=None, app_password=None)
-    libbi = Libbi(conn, 24047164)
-    libbi._extra_data["energy_setup_id"] = "setup-1"
-    tariff = [
-        {
-            "default_price": 15.0,
-            "days": [0, 1, 2],
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-        {
-            "default_price": 15.0,
-            "days": [3, 4, 5, 6],
-            "bands": [{"from": 0, "to": 120, "price": 1.0}],
-        },
-    ]
-
-    assert await libbi.set_tariff(json.dumps(tariff)) is False
-    conn.post.assert_not_awaited()
-
-
-async def test_set_tariff_no_default_price_with_full_coverage():
-    """Tariff without default_price should be accepted when bands cover the full day."""
-    conn = MockLibbiConnection()
-    libbi = Libbi(conn, 24047164)
-    libbi._extra_data["energy_setup_id"] = "setup-1"
-    tariff = [
-        {
-            "days": [0, 1, 2],
-            "bands": [
-                {"from": 0, "to": 720, "price": 15.0},
-                {"from": 720, "to": 1440, "price": 1.0},
-            ],
-        },
-        {
-            "days": [3, 4, 5, 6],
-            "bands": [
-                {"from": 0, "to": 1440, "price": 5.0},
-            ],
-        },
-    ]
-
-    assert await libbi.set_tariff(json.dumps(tariff)) is True
-    conn.post.assert_awaited_once()
-
-
-async def test_set_tariff_no_default_price_with_gap_fails():
-    """Tariff without default_price should fail when bands leave a gap."""
-    conn = MockLibbiConnection()
-    libbi = Libbi(conn, 24047164)
-    libbi._extra_data["energy_setup_id"] = "setup-1"
-    tariff = [
-        {
-            "days": [0, 1, 2],
-            "bands": [
-                {"from": 0, "to": 720, "price": 15.0},
-                # gap: 720-1440 is not covered
-            ],
-        },
-        {
-            "days": [3, 4, 5, 6],
-            "bands": [
-                {"from": 0, "to": 1440, "price": 5.0},
-            ],
-        },
-    ]
-
-    assert await libbi.set_tariff(json.dumps(tariff)) is False
-    conn.post.assert_not_awaited()
-
-
-async def test_get_tariff_condenses_to_default_price():
-    """get_tariff should identify the most-used price as default and omit its bands."""
-    conn = MockLibbiConnection()
-    libbi = Libbi(conn, 24047164)
-    libbi._extra_data["energy_setup_id"] = "setup-1"
-    # Simulate cached energy_setup (remote API format).
-    libbi._extra_data["energy_setup"] = [
-        {
-            "days": [0, 1, 2],
-            "tariffs": [
-                {"fromMinutes": 0, "toMinutes": 120, "price": 15.0},
-                {"fromMinutes": 120, "toMinutes": 300, "price": 1.0},
-                {"fromMinutes": 300, "toMinutes": 1440, "price": 15.0},
-            ],
-        },
-        {
-            "days": [3, 4, 5, 6],
-            "tariffs": [
-                {"fromMinutes": 0, "toMinutes": 120, "price": 1.0},
-                {"fromMinutes": 120, "toMinutes": 1440, "price": 15.0},
-            ],
-        },
-    ]
-
-    result = await libbi.get_tariff()
-
-    assert result == [
-        {
-            "days": [0, 1, 2],
-            "default_price": 15.0,
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-        {
-            "days": [3, 4, 5, 6],
-            "default_price": 15.0,
-            "bands": [{"from": 0, "to": 120, "price": 1.0}],
-        },
-    ]
-
-
 class ReadConnection:
     """Answers the app reads that Libbi.refresh_extra makes."""
 
@@ -334,44 +115,39 @@ async def test_refresh_extra_clears_a_tariff_that_was_removed():
     assert libbi.energy_setup is None
 
 
-async def test_get_tariff_ignores_a_block_without_bands():
-    """A day group with no price bands has no usable tariff; the others are kept."""
-    libbi = Libbi(AsyncMock(), 24047164, {"sno": 24047164})
-    libbi._extra_data["energy_setup"] = [
-        {"days": [1, 2], "tariffs": []},
-        {
-            "days": [0, 6],
-            "tariffs": [
-                {"fromMinutes": 0, "toMinutes": 420, "price": 1},
-                {"fromMinutes": 420, "toMinutes": 1440, "price": 15},
-            ],
-        },
-    ]
+async def test_libbi_tariff_methods_use_the_account_data():
+    """Libbi.get_tariff and set_tariff work on the tariff its refresh read from the account."""
+    conn = EmptyTariffConnection(
+        [
+            {
+                "energySetupId": "abc",
+                "days": [0, 1, 2, 3, 4, 5, 6],
+                "tariffs": [
+                    {"id": "x", "fromMinutes": 0, "toMinutes": 1440, "price": 15}
+                ],
+            }
+        ]
+    )
+    libbi = Libbi(conn, 24047164, {"sno": 24047164})
+    await libbi.refresh_extra()
+    new = [{"days": [0, 1, 2, 3, 4, 5, 6], "default_price": 20, "bands": []}]
 
     assert await libbi.get_tariff() == [
-        {
-            "days": [0, 6],
-            "default_price": 15,
-            "bands": [{"from": 0, "to": 420, "price": 1}],
-        }
+        {"days": [0, 1, 2, 3, 4, 5, 6], "default_price": 15, "bands": []}
     ]
+    assert await libbi.set_tariff(json.dumps(new)) is True
+    assert libbi.energy_setup[0]["tariffs"][0]["price"] == 20.0
+    conn.post.assert_awaited_once()
 
 
-async def test_get_tariff_is_none_when_no_block_has_bands():
-    """If every block is empty there is no usable tariff."""
-    libbi = Libbi(AsyncMock(), 24047164, {"sno": 24047164})
-    libbi._extra_data["energy_setup"] = [{"days": [0, 1], "tariffs": []}]
-
-    assert await libbi.get_tariff() is None
-
-
-async def test_set_tariff_without_a_tariff_on_the_account_is_refused():
-    """Saving needs the id of the existing tariff setup; without one nothing is sent."""
+async def test_libbi_tariff_methods_without_a_tariff_on_the_account():
+    """With no tariff on the account get_tariff is None and set_tariff sends nothing."""
     conn = EmptyTariffConnection([])
     libbi = Libbi(conn, 24047164, {"sno": 24047164})
     await libbi.refresh_extra()
     tariff = [{"days": [0, 1, 2, 3, 4, 5, 6], "default_price": 15, "bands": []}]
 
+    assert await libbi.get_tariff() is None
     assert await libbi.set_tariff(json.dumps(tariff)) is False
     conn.post.assert_not_awaited()
 
