@@ -191,10 +191,16 @@ class Connection:
                     raise TimeoutException() from None
                 await _pause(_wait_before_retry(attempt))
                 continue
+            except httpx.TransportError as err:
+                # Connection refused, reset, DNS failure and so on
+                raise MyenergiException("CONNECTION_ERROR") from err
             _LOGGER.debug(f"{method} status {response.status_code}")
             status = response.status_code
             if status == 200:
-                return response.json()
+                try:
+                    return response.json()
+                except ValueError as err:
+                    raise MyenergiException("APP_REPLY_NOT_JSON") from err
             if status == 401:
                 if renewed:
                     raise WrongAppCredentials()
@@ -288,7 +294,11 @@ class Connection:
             base=self.trpc_base_url,
             params=params,
         )
-        return reply["result"]["data"]
+        try:
+            return reply["result"]["data"]
+        except (KeyError, TypeError) as err:
+            # For example an error object in a 200 reply
+            raise MyenergiException("APP_REPLY_UNEXPECTED") from err
 
     async def trpc_get(self, procedure, payload):
         return await self._trpc("GET", procedure, payload)

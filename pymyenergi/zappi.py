@@ -67,7 +67,11 @@ class Zappi(BaseDevice):
             except MyenergiException as e:
                 _LOGGER.warning(f"Could not fetch Zappi app settings: {e}")
                 return
-            self._extra_data = (settings or {}).get("config") or {}
+            # A reply of the wrong type leaves the margin unknown
+            if not isinstance(settings, dict):
+                settings = {}
+            config = settings.get("config")
+            self._extra_data = config if isinstance(config, dict) else {}
 
     async def fetch_boost_data(self):
         """Fetch data from myenergi"""

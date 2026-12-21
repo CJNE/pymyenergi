@@ -4,6 +4,7 @@ import pytest
 
 from pymyenergi.client import MyenergiClient
 from pymyenergi.eddi import Eddi
+from pymyenergi.exceptions import MyenergiException
 from pymyenergi.harvi import Harvi
 from pymyenergi.libbi import Libbi
 from pymyenergi.zappi import Zappi
@@ -107,3 +108,17 @@ async def test_get_libbi_devices(client_fetch_data_fixture):
     devices = await client.get_devices("libbi")
     assert len(devices) == 1
     assert isinstance(devices[0], Libbi)
+
+
+async def test_refresh_survives_a_failing_app_api(client_fetch_data_fixture):
+    """If the app API fails while a Zappi's settings are read, refresh() still finishes."""
+
+    class AppDown(MockConnection):
+        async def trpc_get(self, procedure, payload):
+            raise MyenergiException("CONNECTION_ERROR")
+
+    client = MyenergiClient(AppDown("test@test.com", "1234"))
+
+    await client.refresh()
+
+    assert len(client.devices) == 6
