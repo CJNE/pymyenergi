@@ -174,27 +174,27 @@ class Zappi(BaseDevice):
     @property
     def locked(self):
         """Lock status"""
-        return self._data.get("lck", 0) >> 1 & 1 == 1
+        return self._data.get("lck", 0) >> 0 & 1 == 1
 
     @property
     def lock_when_pluggedin(self):
         """Lock when plugged in status"""
-        return self._data.get("lck", 0) >> 2 & 1 == 1
+        return self._data.get("lck", 0) >> 1 & 1 == 1
 
     @property
     def lock_when_unplugged(self):
         """Lock when unplugged status"""
-        return self._data.get("lck", 0) >> 3 & 1 == 1
+        return self._data.get("lck", 0) >> 2 & 1 == 1
 
     @property
     def charge_when_locked(self):
         """Charge when locked enabled"""
-        return self._data.get("lck", 0) >> 4 & 1 == 1
+        return self._data.get("lck", 0) >> 3 & 1 == 1
 
     @property
     def charge_session_allowed(self):
         """Allow charge override"""
-        return self._data.get("lck", 0) >> 5 & 1 == 1
+        return self._data.get("lck", 0) >> 4 & 1 == 1
 
     @property
     def export_margin(self):
