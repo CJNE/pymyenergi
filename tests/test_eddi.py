@@ -26,3 +26,12 @@ async def test_boost(eddi_fetch_data_fixture):
     mock_get.assert_awaited_with("/cgi-eddi-boost-E16042300-10-1-300")
     await eddi.manual_boost("heater1", 300)
     mock_get.assert_awaited_with("/cgi-eddi-boost-E16042300-10-1-300")
+
+
+def test_probe_reading_127_means_no_probe():
+    """An Eddi sends 127 for a probe that is not plugged in; it reads as -1, like a missing one."""
+    eddi = Eddi(None, 1, {"tp1": 127, "tp2": 48})
+    assert eddi.temp_1 == -1
+    assert eddi.temp_2 == 48
+    assert "Temp" in eddi.show()  # probe 2 is listed
+    assert "127" not in eddi.show()  # probe 1 is not
