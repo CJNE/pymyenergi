@@ -33,6 +33,9 @@ async def main(args):
         version = version_file.read().strip()
         print(version)
         sys.exit(0)
+    # no need to ask for a login if we don't know what to do
+    if args.command not in [ZAPPI, EDDI, HARVI, LIBBI, "list", "overview"]:
+        sys.exit("Dont know what to do, type myenergi --help form available commands")
     username = args.username or input("Please enter your hub serial number: ")
     password = args.password or getpass(prompt="Password (apikey): ")
     if not args.skip_oauth:
@@ -64,7 +67,7 @@ async def main(args):
         elif args.command == "overview":
             out = await client.show()
             print(out)
-        elif args.command in [ZAPPI, EDDI, HARVI, LIBBI]:
+        else:
             if args.serial is None:
                 devices = await client.get_devices(args.command)
             else:
@@ -115,13 +118,17 @@ async def main(args):
                         "False",
                     ]:
                         sys.exit("A mode must be specified, one of true or false")
-                    await device.set_charge_from_grid(args.arg[0])
-                    print(f"Charge from grid was set to {args.arg[0].capitalize()}")
+                    if await device.set_charge_from_grid(args.arg[0]):
+                        print(f"Charge from grid was set to {args.arg[0].capitalize()}")
+                    else:
+                        print("Could not set charge from grid, an app login is needed")
                 elif args.action == "chargetarget" and args.command == LIBBI:
                     if len(args.arg) < 1 or not args.arg[0].isnumeric():
                         sys.exit("The charge target must be specified in Wh")
-                    await device.set_charge_target(args.arg[0])
-                    print(f"Charge target was set to {args.arg[0]}Wh")
+                    if await device.set_charge_target(args.arg[0]):
+                        print(f"Charge target was set to {args.arg[0]}Wh")
+                    else:
+                        print("Could not set charge target, an app login is needed")
                 elif args.action == "gettariff" and args.command == LIBBI:
                     await device.refresh_extra()
                     tariff = await device.get_tariff()
@@ -197,10 +204,6 @@ async def main(args):
                         print(
                             "Could not start smart boost, charge mode must be Eco or Eco+"
                         )
-        else:
-            sys.exit(
-                "Dont know what to do, type myenergi --help form available commands"
-            )
     except WrongCredentials:
         sys.exit("Wrong username or password")
 
@@ -303,5 +306,4 @@ def cli():
 
     args = parser.parse_args()
 
-    loop = asyncio.get_event_loop()
-    loop.run_until_complete(main(args))
+    asyncio.run(main(args))
