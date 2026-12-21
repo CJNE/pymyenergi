@@ -138,12 +138,16 @@ class Libbi(BaseDevice):
                     + str(self._connection.hub_id),
                     oauth=True,
                 )
+                # An account without a tariff answers with an empty list
+                tariffs = tariffSettings["content"]
+                if not tariffs:
+                    self._extra_data["energy_setup_id"] = None
+                    self._extra_data["energy_setup"] = None
+                    return
                 # iterate through the settings and only save the relevant information
-                self._extra_data["energy_setup_id"] = tariffSettings["content"][0][
-                    "energySetupId"
-                ]
+                self._extra_data["energy_setup_id"] = tariffs[0]["energySetupId"]
                 tariffsToSave = []
-                for tariff in tariffSettings["content"]:
+                for tariff in tariffs:
                     tariffToAdd = {}
                     tariffToAdd["days"] = tariff["days"]
                     tariffToAdd["tariffs"] = tariff["tariffs"]
@@ -386,6 +390,9 @@ class Libbi(BaseDevice):
 
         condensed = []
         for block in self.energy_setup:
+            # A block without price bands has no usable tariff
+            if not block.get("tariffs"):
+                continue
             # Tally total minutes covered by each price.
             minutes_per_price = {}
             for band in block.get("tariffs", []):
@@ -414,7 +421,7 @@ class Libbi(BaseDevice):
             }
             condensed.append(condensed_block)
 
-        return condensed
+        return condensed or None
 
     async def set_tariff(self, tariff):
         """Set tariff (price bands, slots)"""
@@ -437,6 +444,11 @@ class Libbi(BaseDevice):
         #   }
         # ]
         #
+        # Saving replaces the tariff setup of the account, which needs its id
+        if self._extra_data.get("energy_setup_id") is None:
+            _LOGGER.debug("No tariff setup on the account to update")
+            return False
+
         # sanity checks first - is it actually a valid JSON
         try:
             js = json.loads(tariff)
@@ -712,7 +724,8 @@ class Libbi(BaseDevice):
             ret = ret + f"Provider: {self.energy_provider['energyProvider']}\n"
             ret = ret + f"Tariff: {self.energy_provider['tariffName']}\n"
 
-            ret = ret + "\n" + self.showTariff()
+            if self.energy_setup is not None:
+                ret = ret + "\n" + self.showTariff()
 
         if not self._connection.app_email or not self._connection.app_password:
             ret += "No app credentials provided - the above information might not be totally accurate\n"
