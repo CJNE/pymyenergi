@@ -45,5 +45,4 @@ async def get_data() -> None:
     print(f"  Generated : {zappi.power_generated}W")
 
 
-loop = asyncio.get_event_loop()
-loop.run_until_complete(get_data())
+asyncio.run(get_data())
