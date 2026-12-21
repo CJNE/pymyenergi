@@ -410,10 +410,13 @@ class Zappi(BaseDevice):
             raise ValueError("Export margin must be 0-10000 W in steps of 50")
         if not (self._connection.app_email and self._connection.app_password):
             return False
-        await self._connection.trpc_post(
+        reply = await self._connection.trpc_post(
             "device.userDeviceSettings.setSettings",
             {"deviceSerialNo": str(self._serialno), "config": {"exportMargin": margin}},
         )
+        # The app answers {"success": true, "commandId": "..."} (recorded 21 Dec 2026)
+        if not isinstance(reply, dict) or reply.get("success") is not True:
+            return False
         self._extra_data["exportMargin"] = margin
         return True
 
