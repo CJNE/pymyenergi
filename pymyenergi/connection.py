@@ -61,13 +61,14 @@ class Connection:
         app_password: str = None,
         app_email: str = None,
         timeout: int = 20,
-        asyncClient=httpx.AsyncClient(),
+        asyncClient=None,
     ) -> None:
         """Initialize connection object."""
         self.timeout = timeout
         self.director_url = "https://director.myenergi.net"
         self.base_url = None
-        self.asyncClient = asyncClient
+        # A client given by the caller is used as is; otherwise make one for this connection
+        self.asyncClient = httpx.AsyncClient() if asyncClient is None else asyncClient
         self.oauth_base_url = "https://myaccount.myenergi.com"
         self.trpc_base_url = _TRPC_BASE_URL
         self.username = username
