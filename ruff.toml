@@ -18,7 +18,6 @@ ignore = [
   # Known issues in existing code. Fixing them changes behaviour (shared
   # httpx client, mutable defaults, exception chaining), so each needs its own
   # PR with a test. Remove the line when fixed.
-  "B006",  # mutable default `data={}` in device classes
   "B008",  # shared `httpx.AsyncClient()` default in Connection
 ]
 

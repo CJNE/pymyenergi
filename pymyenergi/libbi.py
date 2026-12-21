@@ -97,7 +97,7 @@ LIBBI_MODE_CONFIG = {
 class Libbi(BaseDevice):
     """Libbi Client for myenergi API."""
 
-    def __init__(self, connection: Connection, serialno, data={}) -> None:
+    def __init__(self, connection: Connection, serialno, data=None) -> None:
         self.history_data = {}
         self._extra_data = {}
         super().__init__(connection, serialno, data)
