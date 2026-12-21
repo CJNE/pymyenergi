@@ -18,6 +18,7 @@ from pycognito import Cognito
 
 from .exceptions import MyenergiException
 from .exceptions import TimeoutException
+from .exceptions import WrongAppCredentials
 from .exceptions import WrongCredentials
 
 _LOGGER = logging.getLogger(__name__)
@@ -144,7 +145,7 @@ class Connection:
                     == "NotAuthorizedException"
                 ):
                     # The app login is no longer accepted: log in again
-                    raise WrongCredentials("APP_LOGIN_REFUSED") from err
+                    raise WrongAppCredentials("APP_LOGIN_REFUSED") from err
                 raise MyenergiException(f"APP_LOGIN_ERROR: {err}") from err
             except BotoCoreError as err:
                 raise MyenergiException(f"APP_LOGIN_ERROR: {err}") from err
@@ -196,7 +197,7 @@ class Connection:
                 return response.json()
             if status == 401:
                 if renewed:
-                    raise WrongCredentials()
+                    raise WrongAppCredentials()
                 renewed = True
                 await asyncio.to_thread(self.checkAndUpdateToken, True)
                 attempt -= 1  # renewing the token is not a failed attempt

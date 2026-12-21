@@ -57,6 +57,15 @@ class WrongCredentials(MyenergiException):
     pass
 
 
+class WrongAppCredentials(WrongCredentials):
+    """The app login (email and password) is refused, not the hub login (serial and API key).
+
+    A subclass of WrongCredentials, so existing `except WrongCredentials` keeps working.
+    """
+
+    pass
+
+
 class TimeoutException(MyenergiException):
     """Class of exceptions for incomplete credentials."""
 

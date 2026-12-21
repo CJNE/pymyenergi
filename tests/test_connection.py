@@ -19,6 +19,7 @@ from botocore.exceptions import ClientError
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import TimeoutException
+from pymyenergi.exceptions import WrongAppCredentials
 from pymyenergi.exceptions import WrongCredentials
 
 pytestmark = pytest.mark.asyncio
@@ -335,7 +336,7 @@ async def test_a_second_401_is_wrong_credentials(app_connection, httpx_mock):
     httpx_mock.add_response(url=LOCATION, status_code=401)
     httpx_mock.add_response(url=LOCATION, status_code=401)
 
-    with pytest.raises(WrongCredentials):
+    with pytest.raises(WrongAppCredentials):
         await app_connection.get("/api/Location", oauth=True)
 
     assert len(httpx_mock.get_requests()) == 2
@@ -346,7 +347,7 @@ async def test_refused_renewal_is_wrong_credentials(app_connection, httpx_mock):
     refused = ClientError({"Error": {"Code": "NotAuthorizedException"}}, "InitiateAuth")
     app_connection.oauth.check_token.side_effect = refused
 
-    with pytest.raises(WrongCredentials):
+    with pytest.raises(WrongAppCredentials):
         await app_connection.get("/api/Location", oauth=True)
 
     assert httpx_mock.get_requests() == []
@@ -676,3 +677,25 @@ async def test_a_client_passed_in_is_used(connection):
         assert Connection("1", "k", asyncClient=other).asyncClient is other
     finally:
         await other.aclose()
+
+
+async def test_app_login_failure_is_still_wrong_credentials(app_connection):
+    """Callers that catch WrongCredentials keep working: the app error is a subclass."""
+    refused = ClientError({"Error": {"Code": "NotAuthorizedException"}}, "InitiateAuth")
+    app_connection.oauth.check_token.side_effect = refused
+
+    with pytest.raises(WrongCredentials):
+        await app_connection.get("/api/Location", oauth=True)
+
+
+async def test_hub_login_failure_is_not_an_app_login_failure(connection, httpx_mock):
+    """A refused hub (API key) login is WrongCredentials only, so callers can tell the two apart."""
+    httpx_mock.add_response(
+        url=DIRECTOR, status_code=401, headers={"X_MYENERGI-asn": SERVER_A}
+    )
+    server_reply(httpx_mock, SERVER_A, status_code=401)
+
+    with pytest.raises(WrongCredentials) as error:
+        await connection.get("/cgi-jstatus-Z")
+
+    assert not isinstance(error.value, WrongAppCredentials)
