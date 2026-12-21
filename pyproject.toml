@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pymyenergi"
+dynamic = ["version"]
+description = "Python library and CLI for communicating with myenergi API."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Johan Isaksson", email = "johan@generatorhallen.se" }]
+dependencies = ["httpx", "pycognito", "botocore"]
+classifiers = [
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Homepage = "https://github.com/cjne/pymyenergi"
+
+[project.scripts]
+myenergi = "pymyenergi.cli:cli"
+
+[tool.setuptools]
+packages = ["pymyenergi"]
+
+[tool.setuptools.dynamic]
+version = { file = "pymyenergi/VERSION" }
+
+[tool.setuptools.package-data]
+pymyenergi = ["VERSION"]
