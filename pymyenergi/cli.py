@@ -142,14 +142,14 @@ async def main(args):
                         "False",
                     ]:
                         sys.exit("A mode must be specified, one of true or false")
-                    if await device.set_charge_from_grid(args.arg[0]):
+                    if await device.set_charge_from_grid(args.arg[0].lower() == "true"):
                         print(f"Charge from grid was set to {args.arg[0].capitalize()}")
                     else:
                         print("Could not set charge from grid, an app login is needed")
                 elif args.action == "chargetarget" and args.command == LIBBI:
                     if len(args.arg) < 1 or not args.arg[0].isnumeric():
                         sys.exit("The charge target must be specified in Wh")
-                    if await device.set_charge_target(args.arg[0]):
+                    if await device.set_charge_target(int(args.arg[0])):
                         print(f"Charge target was set to {args.arg[0]}Wh")
                     else:
                         print("Could not set charge target, an app login is needed")
