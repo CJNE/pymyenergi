@@ -1,6 +1,7 @@
 import pytest
 
 from pymyenergi.eddi import Eddi
+from pymyenergi.libbi import Libbi
 from pymyenergi.zappi import Zappi
 
 BAD_INDEXES = [None, 99, -1, "3"]
@@ -31,3 +32,15 @@ def test_known_values_and_missing_keys_are_unchanged():
     assert Zappi(None, 1, {}).charge_mode == "None"
     assert Zappi(None, 1, {}).status == "Paused"
     assert Eddi(None, 1, {"sta": 1}).status == Eddi(None, 1, {}).status
+
+
+@pytest.mark.parametrize("sta", [None, 3, 99, -1, "5"])
+def test_libbi_status_is_none_for_an_unknown_value(sta):
+    """An unknown Libbi sta gives None, like the Zappi and Eddi, not the raw code."""
+    assert Libbi({}, 1, {"sta": sta}).status is None
+
+
+def test_libbi_status_known_value_and_missing_key():
+    """A known code maps to its name; a missing key keeps the old default (On)."""
+    assert Libbi({}, 1, {"sta": 5}).status == "Charging"
+    assert Libbi({}, 1, {}).status == "On"
