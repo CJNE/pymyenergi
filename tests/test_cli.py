@@ -102,36 +102,3 @@ def test_cli_starts_without_an_event_loop():
             cli()
 
     assert exit_.value.code == 0
-
-
-@pytest.fixture(name="zappi_client")
-def zappi_client_fixture():
-    """A client that lists one Zappi, so the CLI path without a serial runs."""
-    zappi = MagicMock(kind="zappi")
-    zappi.refresh_extra = AsyncMock()
-    zappi.show = MagicMock(return_value="Zappi")
-    with (
-        patch("pymyenergi.cli.Connection"),
-        patch("pymyenergi.cli.MyenergiClient") as client,
-    ):
-        client.return_value.get_devices = AsyncMock(return_value=[zappi])
-        yield zappi
-
-
-@pytest.mark.asyncio
-async def test_zappi_show_reads_the_app_settings(zappi_client):
-    """`myenergi zappi show` reads the export margin itself, as client.refresh() no longer does."""
-    await main(arguments("zappi", "show", serial=None))
-
-    zappi_client.refresh_extra.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_list_reads_the_app_settings_of_a_zappi(zappi_client):
-    """`myenergi list` shows the export margin, so it reads the app settings of a Zappi."""
-    args = arguments("list", serial=None)
-    args.kind = "all"
-
-    await main(args)
-
-    zappi_client.refresh_extra.assert_awaited_once()

@@ -63,9 +63,6 @@ async def main(args):
                 if args.json:
                     print(json.dumps(device.data, indent=2))
                 else:
-                    if device.kind == ZAPPI:
-                        # client.refresh() does not read the app settings
-                        await device.refresh_extra()
                     print(device.show(True))
         elif args.command == "overview":
             out = await client.show()
@@ -73,9 +70,6 @@ async def main(args):
         else:
             if args.serial is None:
                 devices = await client.get_devices(args.command)
-                if args.command == ZAPPI and args.action == "show" and not args.json:
-                    for device in devices:
-                        await device.refresh_extra()
             else:
                 devices = [device_factory(conn, args.command, args.serial)]
                 await devices[0].refresh()
