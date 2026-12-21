@@ -53,12 +53,12 @@ app_password=your-app-password
 
 ```
 usage: myenergi [-h] [-u USERNAME] [-p PASSWORD] [-e APP_EMAIL] [-a APP_PASSWORD] [-d] [-j] [--skip-oauth]
-                {list,overview,zappi,eddi,harvi,libbi} ...
+                {list,overview,zappi,eddi,harvi,libbi,tariff} ...
 
 myenergi CLI.
 
 positional arguments:
-  {list,overview,zappi,eddi,harvi,libbi}
+  {list,overview,zappi,eddi,harvi,libbi,tariff}
                         sub-command help
     list                list devices
     overview            show overview
@@ -66,6 +66,7 @@ positional arguments:
     eddi                use eddi --help for available commands
     harvi               use harvi --help for available commands
     libbi               use libbi --help for available commands
+    tariff              use tariff --help for available commands
 
 optional arguments:
   -h, --help            show this help message and exit
@@ -193,7 +194,6 @@ Currently supported features:
 - Change priority of Libbi
 - Enable/Disable charging from the grid
 - Set charge target (in Wh)
-- Get and set the tariff (needs the app login)
 
 ## CLI examples:
 
@@ -204,8 +204,16 @@ myenergi libbi priority 1
 myenergi libbi energy
 myenergi libbi chargefromgrid false
 myenergi libbi chargetarget 10200
-myenergi libbi gettariff
-myenergi libbi settariff '<tariff as JSON>'
+```
+
+## Tariff
+
+The tariff belongs to the hub, so it works without a Libbi. It needs the app login.
+
+```bash
+myenergi tariff show
+myenergi --json tariff show
+myenergi tariff set '<tariff as JSON>'
 ```
 
 Tariff specification

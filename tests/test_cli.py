@@ -1,6 +1,7 @@
 """Check the `myenergi` command line, with the myenergi cloud replaced."""
 
 import asyncio
+import json
 import sys
 from argparse import Namespace
 from unittest.mock import AsyncMock
@@ -102,3 +103,62 @@ def test_cli_starts_without_an_event_loop():
             cli()
 
     assert exit_.value.code == 0
+
+
+@pytest.fixture(name="hub")
+def hub_fixture():
+    """The hub of a CLI run, with a tariff on the account."""
+    hub = MagicMock()
+    hub.refresh_tariff = AsyncMock()
+    hub.get_tariff = AsyncMock(return_value=[{"days": [0], "default_price": 15}])
+    hub.set_tariff = AsyncMock(return_value=True)
+    hub.energy_provider = {"energyProvider": "Octopus"}
+    hub.show_tariff.return_value = "Provider: Octopus"
+    client = MagicMock()
+    client.hub = hub
+    with (
+        patch("pymyenergi.cli.Connection"),
+        patch("pymyenergi.cli.MyenergiClient", return_value=client),
+    ):
+        yield hub
+
+
+@pytest.mark.asyncio
+async def test_tariff_show_prints_the_tariff(hub, capsys):
+    """`myenergi tariff show` reads the tariff of the hub and prints it."""
+    await main(arguments("tariff", "show", serial=None))
+
+    hub.refresh_tariff.assert_awaited_once()
+    assert "Provider: Octopus" in capsys.readouterr().out
+
+
+@pytest.mark.asyncio
+async def test_tariff_show_as_json_prints_what_set_accepts(hub, capsys):
+    """With --json the output is the tariff in the format `tariff set` takes."""
+    args = arguments("tariff", "show", serial=None)
+    args.json = True
+
+    await main(args)
+
+    assert json.loads(capsys.readouterr().out) == [{"days": [0], "default_price": 15}]
+
+
+@pytest.mark.asyncio
+async def test_tariff_show_without_an_app_login_says_so(hub):
+    """With nothing to show the command exits with a message."""
+    hub.energy_provider = None
+
+    with pytest.raises(SystemExit) as exit_:
+        await main(arguments("tariff", "show", serial=None))
+
+    assert "app login" in str(exit_.value)
+
+
+@pytest.mark.asyncio
+async def test_tariff_set_saves_the_tariff(hub, capsys):
+    """`myenergi tariff set <json>` reads the current setup, then saves the new one."""
+    await main(arguments("tariff", "set", arg=["[]"], serial=None))
+
+    hub.refresh_tariff.assert_awaited_once()
+    hub.set_tariff.assert_awaited_once_with("[]")
+    assert "Tariff was updated" in capsys.readouterr().out

@@ -19,6 +19,7 @@ from . import VOLTAGE_GRID
 from . import ZAPPI
 from .eddi import Eddi
 from .harvi import Harvi
+from .hub import Hub
 from .libbi import Libbi
 from .zappi import Zappi
 
@@ -46,6 +47,7 @@ class MyenergiClient:
         connection: Connection,
     ) -> None:
         self._connection = connection
+        self.hub = Hub(connection)
         self.devices = {}
         self._data = []
         self._keys = None
