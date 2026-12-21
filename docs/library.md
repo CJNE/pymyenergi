@@ -7,7 +7,7 @@ pymyenergi is an async library built on [httpx](https://www.python-httpx.org). I
 | `Connection` | `pymyenergi.connection` | Logs in and sends requests |
 | `MyenergiClient` | `pymyenergi.client` | Finds all devices and adds up site totals |
 | `Zappi`, `Eddi`, `Harvi`, `Libbi` | `pymyenergi.zappi` and so on | One device each |
-| `Account` | `pymyenergi.account` | Energy provider and tariff of the app account |
+| `Hub` | `pymyenergi.hub` | Energy provider and tariff of the hub, as `client.hub` |
 
 ## Connection
 
@@ -33,7 +33,7 @@ conn = await asyncio.to_thread(
     Connection, serial, api_key, app_password=password, app_email=email
 )
 await conn.discoverLocations()  # needed for guest accounts
-await conn.discoverHubs()  # needed for the tariff of a Libbi
+await conn.discoverHubs()  # needed for the tariff
 ```
 
 After that, app requests renew the login token when needed. The library does not store tokens or credentials.
@@ -57,6 +57,8 @@ print(client.power_grid, client.energy_imported)
 | `get_devices(kind="all", refresh=True)` | Refresh, then return the devices. `refresh=False` uses the last data |
 | `get_devices_sync(kind="all")` | Return the devices of the last refresh |
 | `get_power_totals()` | Return all site totals as a dictionary |
+
+`client.hub` is the [Hub](#hub), which holds the tariff. `refresh()` does not read it.
 
 | Property | Meaning |
 | --- | --- |
@@ -151,27 +153,33 @@ A Harvi only measures: read `ct1`, `ct2` and `ct3`.
 | `state_of_charge`, `battery_size`, `inverter_size` | %, kWh and kW |
 | `battery_charge`, `battery_discharge`, `grid_import`, `grid_export`, `generated` | kWh from history |
 | `charge_from_grid`, `charge_target` | App login only. The target is **read in kWh** |
-| `energy_provider`, `energy_setup` | App login only. See `Account` |
 
 | Method | What it does |
 | --- | --- |
 | `set_operating_mode("Normal", "Stopped" or "Export")`, `set_priority(number)` | Change a setting |
 | `set_charge_from_grid(bool)` | Needs the app login |
 | `set_charge_target(wh)` | Needs the app login. The target is **set in Wh** |
-| `get_tariff()`, `set_tariff(json_text)` | Same as on `Account` |
 
-## Account
+## Hub
 
-The tariff belongs to the account, so it works without a Libbi. It needs the app login.
+The energy provider and tariff. They need the app login and are read only when you ask, because they rarely change.
 
 ```python
-account = Account(conn)
-await account.refresh()
-print(account.energy_provider)
-print(await account.get_tariff())
+await client.hub.refresh_tariff()
+print(client.hub.energy_provider)
+print(await client.hub.get_tariff())
 ```
 
-`set_tariff(json_text)` replaces the whole tariff. It returns `False` if the text is not valid or the account has no tariff yet. The format is in [Tariff format](cli.md#tariff-format).
+| Name | Meaning |
+| --- | --- |
+| `refresh_tariff()` | Read the provider and tariff. Does nothing without the app login |
+| `energy_provider` | The provider reply, with `energyProvider` and `tariffName` |
+| `energy_setup`, `energy_setup_id` | The raw tariff and its id. `None` when no tariff is set up |
+| `get_tariff()` | The tariff in the [Tariff format](cli.md#tariff-format), or `None` |
+| `set_tariff(json_text)` | Replace the whole tariff. Returns `False` if the text is not valid or there is no tariff yet |
+| `show_tariff()` | Provider and tariff as readable text |
+
+With several hubs on one account, the first one is used. You can also make `Hub(conn)` yourself.
 
 ## Return values
 

@@ -59,6 +59,54 @@ myenergi zappi -s 16042300 mode stopped
 | `list -k zappi` | List one kind: `zappi`, `eddi`, `harvi` or `libbi` |
 | `overview` | Site power, energy today and all devices |
 
+## `myenergi tariff`
+
+The tariff belongs to the hub, so it works without a Libbi. It needs the app login.
+
+| Action | Arguments | What it does |
+| --- | --- | --- |
+| `show` | | Print the energy provider and tariff. With `--json`, print the tariff in the format `set` takes |
+| `set` | JSON | Replace the whole tariff |
+
+```bash
+myenergi tariff show
+myenergi --json tariff show > tariff.json
+myenergi tariff set "$(cat tariff.json)"
+```
+
+### Tariff format
+
+Used by `myenergi tariff set`.
+
+A tariff is a list of blocks. Every day of the week must appear in exactly one block.
+
+| Key | Meaning |
+| --- | --- |
+| `days` | Days the block applies to. 0 is Sunday, 1 is Monday, 6 is Saturday |
+| `default_price` | Optional price for all times without a band. Without it, the bands must cover the whole day |
+| `bands` | Periods with their own price |
+| `from`, `to` | Start and end of a band in minutes after midnight, 0 to 1440, in steps of 30 |
+| `price` | Price of the band |
+
+This example is cheap from 02:00 to 05:00 on weekdays, and from 00:00 to 07:00 at the weekend:
+
+```json
+[
+  {
+    "days": [1, 2, 3, 4, 5],
+    "default_price": 15,
+    "bands": [{ "from": 120, "to": 300, "price": 1 }]
+  },
+  {
+    "days": [0, 6],
+    "default_price": 15,
+    "bands": [{ "from": 0, "to": 420, "price": 1 }]
+  }
+]
+```
+
+`set` can only change a tariff that already exists. Set one up in the myenergi app first.
+
 ## `myenergi zappi`
 
 | Action | Arguments | What it does |
@@ -114,46 +162,12 @@ myenergi eddi heaterpriority heater2
 | `priority` | number | Set the device priority |
 | `chargefromgrid` | `true` or `false` | Allow charging from the grid (app login) |
 | `chargetarget` | Wh | Set the charge target, for example `10200` (app login) |
-| `gettariff` | | Print the tariff as JSON (app login) |
-| `settariff` | JSON | Replace the whole tariff (app login) |
 
 ```bash
 myenergi libbi mode normal
 myenergi libbi chargefromgrid false
 myenergi libbi chargetarget 10200
-myenergi libbi settariff "$(cat tariff.json)"
 ```
-
-### Tariff format
-
-A tariff is a list of blocks. Every day of the week must appear in exactly one block.
-
-| Key | Meaning |
-| --- | --- |
-| `days` | Days the block applies to. 0 is Sunday, 1 is Monday, 6 is Saturday |
-| `default_price` | Optional price for all times without a band. Without it, the bands must cover the whole day |
-| `bands` | Periods with their own price |
-| `from`, `to` | Start and end of a band in minutes after midnight, 0 to 1440, in steps of 30 |
-| `price` | Price of the band |
-
-This example is cheap from 02:00 to 05:00 on weekdays, and from 00:00 to 07:00 at the weekend:
-
-```json
-[
-  {
-    "days": [1, 2, 3, 4, 5],
-    "default_price": 15,
-    "bands": [{ "from": 120, "to": 300, "price": 1 }]
-  },
-  {
-    "days": [0, 6],
-    "default_price": 15,
-    "bands": [{ "from": 0, "to": 420, "price": 1 }]
-  }
-]
-```
-
-`settariff` can only change a tariff that already exists. Set one up in the myenergi app first.
 
 ## Good to know
 

@@ -46,6 +46,8 @@ The tariff is read separately, once an hour.
 | Generated today, Green energy today | `client.energy_generated`, `energy_green` |
 | Tariff sensors (app login) | Read through `Connection`, see [Backend APIs](api.md#account-api) |
 
+The library also has `client.hub` for the tariff, which the integration does not use yet.
+
 ### All devices
 
 Serial number, firmware, last update time, and power for each CT clamp. The Zappi and Eddi also have the energy of today for each CT clamp.

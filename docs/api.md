@@ -5,7 +5,7 @@ pymyenergi talks to three myenergi APIs. None is officially documented: this pag
 | API | Server | Login | Used for |
 | --- | --- | --- | --- |
 | [Hub API](#hub-api) | `director.myenergi.net`, then for example `s18.myenergi.net` | Hub serial and API key | All devices and most controls |
-| [Account API](#account-api) | `myaccount.myenergi.com` | App login | Libbi settings and tariff |
+| [Account API](#account-api) | `myaccount.myenergi.com` | App login | Tariff and Libbi settings |
 | [App API](#app-api) | `app-api.s18.myenergi.net` | App login | Zappi export margin |
 
 ## Hub API

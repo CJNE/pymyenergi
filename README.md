@@ -9,11 +9,11 @@ An async Python library and command line tool for [myenergi](https://myenergi.co
 
 | Device | Read | Control |
 | --- | --- | --- |
-| Hub (site) | Grid, generation, charging and battery power, home consumption, voltage, frequency, energy totals | |
+| Hub (site) | Grid, generation, charging and battery power, home consumption, voltage, frequency, energy totals, energy provider\*, tariff\* | Tariff\* |
 | Zappi | Status, plug status, charge mode, power per CT, locks, boost settings, energy history | Charge mode, boost, smart boost, stop, unlock, minimum green level, phases, priority, export margin\* |
 | Eddi | Status, active heater, temperatures, power per CT, energy history | Mode, boost, heater priority, device priority |
 | Harvi | Power per CT | |
-| Libbi | Status, state of charge, mode, power per CT, energy history, charge target\*, charge from grid\*, tariff\* | Mode, priority, charge target\*, charge from grid\*, tariff\* |
+| Libbi | Status, state of charge, mode, power per CT, energy history, charge target\*, charge from grid\* | Mode, priority, charge target\*, charge from grid\* |
 
 \* Needs the app login, see [Credentials](#credentials).
 

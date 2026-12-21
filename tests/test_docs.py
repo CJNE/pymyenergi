@@ -11,7 +11,7 @@ ROOT = Path(__file__).parent.parent
 DOCS = ROOT / "docs"
 
 
-@pytest.mark.parametrize("command", ["zappi", "eddi", "harvi", "libbi"])
+@pytest.mark.parametrize("command", ["tariff", "zappi", "eddi", "harvi", "libbi"])
 def test_every_cli_action_is_documented(command, monkeypatch, capsys):
     """Each action that `myenergi <command> --help` offers is in docs/cli.md."""
     monkeypatch.setattr("sys.argv", ["myenergi", command, "--help"])

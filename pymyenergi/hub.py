@@ -13,10 +13,11 @@ def _content(reply, url):
     return reply["content"]
 
 
-class Account:
-    """The myenergi app account: energy provider and tariff.
+class Hub:
+    """The myenergi hub. It holds the energy provider and tariff.
 
-    Needs the app login (app_email and app_password) on the connection.
+    Reading and setting them needs the app login (app_email and app_password)
+    on the connection.
     """
 
     def __init__(self, connection) -> None:
@@ -25,7 +26,7 @@ class Account:
         self.energy_setup_id = None
         self.energy_setup = None
 
-    async def refresh(self):
+    async def refresh_tariff(self):
         """Read the energy provider and tariff of the account's first hub."""
         if not (self._connection.app_email and self._connection.app_password):
             return
@@ -64,6 +65,84 @@ class Account:
         # An account without a tariff answers with an empty list
         if tariffsToSave:
             self.energy_setup = tariffsToSave
+
+    def show_tariff(self):
+        """The energy provider and tariff in human readable format"""
+        # return the tariff settings in a human readable format
+        #
+        # Days: Mon, Tue, Wed, Sat
+        #                            1 1  1 1 1 1  1   1 1 2 2 2 2
+        #      |0 1 2 3 4 5 |6 7 8 9 0 1 |2 3 4 5 6 7 |8 9 0 1 2 3
+        # -----+------------+------------+------------+------------
+        #  15p |XXXX------XX|XXXXXXXXXXXX|XXXXXXXXXXXX|XXXXXXXXXXXX
+        #   1p |----XXXXXX--|------------|------------|------------
+
+        ret = "Energy provider".center(80, "-") + "\n"
+        provider = self.energy_provider or {}
+        ret = ret + f"Provider: {provider.get('energyProvider')}\n"
+        ret = ret + f"Tariff: {provider.get('tariffName')}\n"
+        if self.energy_setup is None:
+            return ret
+
+        ret = ret + "\n" + "Tariff settings".center(80, "-") + "\n"
+
+        # iterate through the energy setup array
+        day_names = [
+            "Sun",
+            "Mon",
+            "Tue",
+            "Wed",
+            "Thu",
+            "Fri",
+            "Sat",
+        ]
+        for tariff in self.energy_setup:
+            ret = ret + "Days: "
+            for day in tariff["days"]:
+                ret = ret + f"{day_names[day]} "
+            ret = ret + "\n\n"
+            # visual representation of the timeslots
+            ret = ret + "     |            |        1 1 |1 1 1 1 1 1 |1 1 2 2 2 2\n"
+            ret = ret + "     |0 1 2 3 4 5 |6 7 8 9 0 1 |2 3 4 5 6 7 |8 9 0 1 2 3\n"
+            ret = ret + "=====+============+============+============+============\n"
+
+            # first get the different price bands (and sort them)
+            prices = []
+            for band in tariff["tariffs"]:
+                if band["price"] not in prices:
+                    prices.append(band["price"])
+            prices.sort()
+
+            # pre-fill the price bands with 'off' values
+            bands_visual = {}
+            for band in prices:
+                bands_visual[band] = (
+                    "------------|------------|------------|------------"
+                )
+
+            # now toggle the slots in the various bands
+            for band in tariff["tariffs"]:
+                p = band["price"]
+                t = band["fromMinutes"]
+                while t < band["toMinutes"]:
+                    # calculate slot position and adjust it for the 6h separators
+                    i = int(t / 30)
+                    i = i + int(i / 12)
+                    bands_visual[p] = (
+                        bands_visual[p][:i] + "X" + bands_visual[p][i + 1 :]
+                    )
+                    t = t + 30
+
+            # finally print the various bands
+            for p in prices:
+                formatted_price = str(int(p)) + "p"
+                formatted_price = formatted_price.center(5)
+                ret = ret + f"{formatted_price}|{bands_visual[p]}\n"
+
+            ret = ret + "\n"
+        ret = ret + "\n"
+
+        return ret
 
     async def get_tariff(self):
         """Get tariff (price bands, slots)"""
