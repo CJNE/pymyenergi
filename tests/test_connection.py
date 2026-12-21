@@ -5,6 +5,8 @@ machine. The myenergi cloud has a director that tells us which server to use
 (the X_MYENERGI-asn header). Every request after that goes to that server.
 """
 
+import json
+import re
 import threading
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -415,6 +417,64 @@ async def test_too_many_requests_waits_as_told(app_connection, httpx_mock, sleep
     }
 
     assert sleeps == [7]
+
+
+TRPC = "https://app-api.s18.myenergi.net/device.userDeviceSettings.getSettings"
+TRPC_SET = "https://app-api.s18.myenergi.net/device.userDeviceSettings.setSettings"
+TRPC_REPLY = {"result": {"data": {"config": {"exportMargin": 150}}}}
+
+
+async def test_trpc_get_sends_compact_input_and_returns_the_data(
+    app_connection, httpx_mock
+):
+    """A tRPC read puts the payload in the `input` query (no spaces) and unwraps result.data."""
+    httpx_mock.add_response(url=re.compile(TRPC + ".*"), json=TRPC_REPLY)
+
+    data = await app_connection.trpc_get(
+        "device.userDeviceSettings.getSettings", {"deviceSerialNo": "1"}
+    )
+
+    assert data == {"config": {"exportMargin": 150}}
+    request = httpx_mock.get_requests()[0]
+    assert request.headers["Authorization"] == "Bearer token123"
+    assert request.url.params["input"] == '{"deviceSerialNo":"1"}'
+
+
+async def test_trpc_get_is_retried_after_a_server_error(
+    app_connection, httpx_mock, sleeps
+):
+    """tRPC reads get the same retries as other app requests."""
+    httpx_mock.add_response(url=re.compile(TRPC + ".*"), status_code=503)
+    httpx_mock.add_response(url=re.compile(TRPC + ".*"), json=TRPC_REPLY)
+
+    data = await app_connection.trpc_get(
+        "device.userDeviceSettings.getSettings", {"deviceSerialNo": "1"}
+    )
+
+    assert data == {"config": {"exportMargin": 150}}
+    assert len(sleeps) == 1
+
+
+async def test_trpc_post_sends_json_and_is_not_repeated_after_a_server_error(
+    app_connection, httpx_mock, sleeps
+):
+    """A tRPC write is a command: it sends a JSON body and is not sent twice after a 503."""
+    httpx_mock.add_response(url=TRPC_SET, status_code=503)
+
+    with pytest.raises(MyenergiException):
+        await app_connection.trpc_post(
+            "device.userDeviceSettings.setSettings", {"config": {"exportMargin": 100}}
+        )
+
+    requests = httpx_mock.get_requests()
+    assert len(requests) == 1
+    assert json.loads(requests[0].content) == {"config": {"exportMargin": 100}}
+
+
+async def test_trpc_without_app_login_does_nothing(connection, httpx_mock):
+    """Without an app login nothing is sent and the caller gets None."""
+    assert await connection.trpc_get("x.y", {}) is None
+    assert httpx_mock.get_requests() == []
 
 
 async def test_guest_location_adds_invitation_id(app_connection, httpx_mock):

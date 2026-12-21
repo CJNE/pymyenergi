@@ -5,6 +5,7 @@ Python Package for connecting to myenergi API.
 """
 
 import asyncio
+import json as jsonlib
 import logging
 import random
 import re
@@ -47,6 +48,9 @@ def _wait_before_retry(attempt, response=None):
     return _BASE_WAIT * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
 
 
+_TRPC_BASE_URL = "https://app-api.s18.myenergi.net"
+
+
 class Connection:
     """Connection to myenergi API."""
 
@@ -65,6 +69,7 @@ class Connection:
         self.base_url = None
         self.asyncClient = asyncClient
         self.oauth_base_url = "https://myaccount.myenergi.com"
+        self.trpc_base_url = _TRPC_BASE_URL
         self.username = username
         self.password = password
         self.app_password = app_password
@@ -137,17 +142,20 @@ class Connection:
                 raise MyenergiException(f"APP_LOGIN_ERROR: {err}") from err
             self.oauth_headers = {"Authorization": f"Bearer {self.oauth.access_token}"}
 
-    async def _send_app(self, method, url, json=None):
-        """Send a request to myaccount.myenergi.com with the app token.
+    async def _send_app(self, method, url, json=None, base=None, params=None):
+        """Send a request to the myenergi app API with the app token.
+
+        By default that is myaccount.myenergi.com; `base` selects another host
+        (the tRPC backend), `params` adds query parameters.
 
         - A 401 renews the token and repeats the request once; a second 401
           means the login is wrong.
         - A timeout or 5xx is retried only for reads (GET): a command may
           have run. A 429 was not processed, so it is retried for all.
         """
-        theUrl = self.oauth_base_url + url
+        theUrl = (base or self.oauth_base_url) + url
         # if we have an invitiation id, we need to add that to the query
-        if self.invitation_id != "":
+        if base is None and self.invitation_id != "":
             if "?" in theUrl:
                 theUrl = theUrl + "&invitationId=" + self.invitation_id
             else:
@@ -165,6 +173,7 @@ class Connection:
                     method,
                     theUrl,
                     json=json,
+                    params=params,
                     headers=self.oauth_headers,
                     timeout=self.timeout,
                 )
@@ -247,6 +256,32 @@ class Connection:
                 # Make sure to query for ASN next request, might be a server problem
                 self.do_query_asn = True
                 raise MyenergiException(response.status_code)
+
+    async def _trpc(self, method, procedure, payload):
+        """Call a procedure on the myenergi app tRPC backend (requires OAuth)"""
+        if not (self.app_email and self.app_password):
+            _LOGGER.error("Trying to use the app API without app credentials")
+            return None
+        params = body = None
+        if method == "GET":
+            # compact separators: the server does not decode "+" as a space
+            params = {"input": jsonlib.dumps(payload, separators=(",", ":"))}
+        else:
+            body = payload
+        reply = await self._send_app(
+            method,
+            f"/{procedure}",
+            json=body,
+            base=self.trpc_base_url,
+            params=params,
+        )
+        return reply["result"]["data"]
+
+    async def trpc_get(self, procedure, payload):
+        return await self._trpc("GET", procedure, payload)
+
+    async def trpc_post(self, procedure, payload):
+        return await self._trpc("POST", procedure, payload)
 
     async def get(self, url, data=None, oauth=False):
         return await self.send("GET", url, data, oauth)
