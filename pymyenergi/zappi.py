@@ -5,6 +5,7 @@ from pymyenergi.exceptions import MyenergiException
 
 from . import ZAPPI
 from .base_device import BaseDevice
+from .base_device import name_at
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -98,7 +99,7 @@ class Zappi(BaseDevice):
     @property
     def charge_mode(self):
         """Charge mode, one of Fast, Eco, Eco+ and Stopped"""
-        return CHARGE_MODES[self._data.get("zmo", 0)]
+        return name_at(CHARGE_MODES, self._data.get("zmo", 0))
 
     @property
     def charge_added(self):
@@ -108,7 +109,7 @@ class Zappi(BaseDevice):
     @property
     def is_dst(self):
         """Is DST in use"""
-        return self._data.get("dat") == 1
+        return self._data.get("dst") == 1
 
     @property
     def ct3(self):
@@ -153,7 +154,7 @@ class Zappi(BaseDevice):
     @property
     def status(self):
         """Current status, one of Paused, Charging or Completed"""
-        return STATES[self._data.get("sta", 1)]
+        return name_at(STATES, self._data.get("sta", 1))
 
     @property
     def plug_status(self):

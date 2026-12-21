@@ -2,3 +2,4 @@ httpx
 pycognito
 pre-commit==4.6.2
 ruff==0.17.8
+mypy==2.5.0

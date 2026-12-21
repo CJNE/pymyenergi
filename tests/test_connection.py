@@ -202,6 +202,34 @@ async def test_unreachable_director_keeps_the_known_server(connection, httpx_moc
     assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
 
 
+async def test_connect_timeout_is_a_timeout_exception(connection, httpx_mock):
+    """Any httpx timeout (not only a slow read) is reported as TimeoutException."""
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
+    httpx_mock.add_exception(
+        httpx.ConnectTimeout("no answer"), url=f"https://{SERVER_A}/cgi-jstatus-Z"
+    )
+
+    with pytest.raises(TimeoutException):
+        await connection.get("/cgi-jstatus-Z")
+
+
+async def test_connection_error_is_a_myenergi_exception_and_asks_director_again(
+    connection, httpx_mock
+):
+    """A network error to the server is a MyenergiException, not a raw httpx error."""
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
+    httpx_mock.add_exception(
+        httpx.ConnectError("no route"), url=f"https://{SERVER_A}/cgi-jstatus-Z"
+    )
+    with pytest.raises(MyenergiException) as error:
+        await connection.get("/cgi-jstatus-Z")
+    assert error.value.message == "CONNECTION_ERROR"
+
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_B})
+    server_reply(httpx_mock, SERVER_B, json={"ok": 1})
+    assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
+
+
 async def test_request_uses_the_configured_timeout(httpx_mock):
     """The connection passes its timeout setting on to every request."""
     httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
