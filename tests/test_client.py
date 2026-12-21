@@ -107,3 +107,17 @@ async def test_get_libbi_devices(client_fetch_data_fixture):
     devices = await client.get_devices("libbi")
     assert len(devices) == 1
     assert isinstance(devices[0], Libbi)
+
+
+async def test_refresh_does_not_read_zappi_app_settings(client_fetch_data_fixture):
+    """client.refresh() makes no app call for a Zappi, so a broken app API cannot fail the refresh."""
+
+    class AppDown(MockConnection):
+        async def trpc_get(self, procedure, payload):
+            raise AssertionError("refresh must not call the app API for a Zappi")
+
+    client = MyenergiClient(AppDown("test@test.com", "1234"))
+
+    await client.refresh()
+
+    assert len(client.devices) == 6

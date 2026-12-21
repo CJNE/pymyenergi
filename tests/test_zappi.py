@@ -1,5 +1,6 @@
 import pytest
 
+from pymyenergi.exceptions import MyenergiException
 from pymyenergi.zappi import Zappi
 
 pytestmark = pytest.mark.asyncio
@@ -69,3 +70,17 @@ async def test_export_margin_without_app_credentials():
     assert zappi.export_margin is None
     assert not await zappi.set_export_margin(100)
     assert conn.calls == []
+
+
+async def test_refresh_extra_keeps_working_when_the_app_read_fails():
+    """A failed app settings read is logged and leaves the export margin unknown; it does not raise."""
+
+    class BrokenConnection(FakeConnection):
+        async def trpc_get(self, procedure, payload):
+            raise MyenergiException("CONNECTION_ERROR")
+
+    zappi = Zappi(BrokenConnection("a@b.c", "pw"), 16042300)
+
+    await zappi.refresh_extra()
+
+    assert zappi.export_margin is None
