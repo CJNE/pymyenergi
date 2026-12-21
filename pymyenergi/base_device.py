@@ -56,11 +56,15 @@ class CT:
         return "grid" in self._name.lower()
 
 
-def name_at(names, index):
-    """The name at a position the API gave, or None if it is missing or unknown."""
-    if isinstance(index, int) and 0 <= index < len(names):
-        return names[index]
-    return None
+def name_at(names, code):
+    """The name for a status code from the API, or None if the code is unknown."""
+    if not isinstance(code, int):
+        # Missing (None) or not a number
+        return None
+    if code < 0 or code >= len(names):
+        # Outside the known list
+        return None
+    return names[code]
 
 
 class BaseDevice(ABC):
