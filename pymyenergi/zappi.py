@@ -210,7 +210,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
     @property
     def energy_boost(self):
         """Device boosted energy from history data"""
-        return self.history_data.get("boost_total", 0)
+        return self.history_data.get("device_boosted", 0)
 
     @property
     def energy_green(self):
