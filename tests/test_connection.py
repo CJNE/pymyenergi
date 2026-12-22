@@ -699,3 +699,36 @@ async def test_hub_login_failure_is_not_an_app_login_failure(connection, httpx_m
         await connection.get("/cgi-jstatus-Z")
 
     assert not isinstance(error.value, WrongAppCredentials)
+
+
+async def test_app_request_wraps_a_transport_error(app_connection, httpx_mock):
+    """A refused or reset connection to the app API is a MyenergiException, not an httpx error."""
+    httpx_mock.add_exception(httpx.ConnectError("refused"))
+
+    with pytest.raises(MyenergiException):
+        await app_connection.trpc_get(
+            "device.userDeviceSettings.getSettings", {"deviceSerialNo": "1"}
+        )
+
+    assert len(httpx_mock.get_requests()) == 1
+
+
+async def test_app_request_wraps_a_reply_that_is_not_json(app_connection, httpx_mock):
+    """A 200 reply with an HTML body is a MyenergiException, not a JSONDecodeError."""
+    httpx_mock.add_response(url=re.compile(TRPC + ".*"), text="<html>oops</html>")
+
+    with pytest.raises(MyenergiException):
+        await app_connection.trpc_get(
+            "device.userDeviceSettings.getSettings", {"deviceSerialNo": "1"}
+        )
+
+
+@pytest.mark.parametrize("reply", [{}, {"result": {}}, {"error": {"message": "x"}}, []])
+async def test_trpc_wraps_a_reply_of_the_wrong_shape(app_connection, httpx_mock, reply):
+    """A tRPC reply without result.data (an error object, say) is a MyenergiException, not a KeyError."""
+    httpx_mock.add_response(url=re.compile(TRPC + ".*"), json=reply)
+
+    with pytest.raises(MyenergiException):
+        await app_connection.trpc_get(
+            "device.userDeviceSettings.getSettings", {"deviceSerialNo": "1"}
+        )

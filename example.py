@@ -21,5 +21,4 @@ async def get_zappis() -> None:
         print(f"Zappi {zappi.serial_number} charge mode {zappi.charge_mode}")
 
 
-loop = asyncio.get_event_loop()
-loop.run_until_complete(get_zappis())
+asyncio.run(get_zappis())

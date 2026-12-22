@@ -107,15 +107,23 @@ class Eddi(BaseDevice):
         """Device green energy from history data"""
         return self.history_data.get("device_green", 0)
 
+    def _probe_temp(self, key):
+        """Probe temperature, -1 if no probe is connected"""
+        temp = self._data.get(key, -1)
+        # The Eddi sends 127 for a probe that is not plugged in
+        if temp == 127:
+            return -1
+        return temp
+
     @property
     def temp_1(self):
-        """Temperature probe 1 temp"""
-        return self._data.get("tp1", -1)
+        """Temperature probe 1 temp, -1 if no probe"""
+        return self._probe_temp("tp1")
 
     @property
     def temp_2(self):
-        """Temperature probe 2 temp"""
-        return self._data.get("tp2", -1)
+        """Temperature probe 2 temp, -1 if no probe"""
+        return self._probe_temp("tp2")
 
     @property
     def temp_name_1(self):

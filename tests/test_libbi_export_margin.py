@@ -1,5 +1,6 @@
 import pytest
 
+from pymyenergi.exceptions import MyenergiException
 from pymyenergi.libbi import Libbi
 
 pytestmark = pytest.mark.asyncio
@@ -77,3 +78,17 @@ async def test_export_margin_without_app_credentials():
     assert libbi.export_margin is None
     assert not await libbi.set_export_margin(100)
     assert conn.trpc_calls == []
+
+
+async def test_export_margin_is_kept_when_reading_it_fails():
+    """A failing app call does not fail the refresh, and the last margin stays."""
+    conn = FakeConnection("a@b.c", "pw")
+    libbi = Libbi(conn, SERIAL, {"sno": SERIAL})
+    await libbi.refresh_extra()
+
+    async def failing(procedure, payload):
+        raise MyenergiException("CONNECTION_ERROR")
+
+    conn.trpc_get = failing
+    await libbi.refresh_extra()
+    assert libbi.export_margin == 150

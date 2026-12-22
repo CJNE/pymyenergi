@@ -3,7 +3,6 @@ import logging
 from pymyenergi.connection import Connection
 
 from . import LIBBI
-from .account import Account
 from .base_device import BaseDevice
 from .export_margin import ExportMarginMixin
 
@@ -101,7 +100,6 @@ class Libbi(ExportMarginMixin, BaseDevice):
     def __init__(self, connection: Connection, serialno, data=None) -> None:
         self.history_data = {}
         self._extra_data = {}
-        self._account = Account(connection)
         super().__init__(connection, serialno, data)
 
     async def refresh_extra(self):
@@ -122,11 +120,6 @@ class Libbi(ExportMarginMixin, BaseDevice):
                 oauth=True,
             )
             self._extra_data["charge_target"] = chargeTarget["content"]["energyTarget"]
-
-            # The tariff needs the hub id (Connection.discoverHubs); without it
-            # skip the tariff, so callers that never looked it up are unaffected
-            if getattr(self._connection, "hub_id", ""):
-                await self._account.refresh()
 
             await self._refresh_export_margin()
 
@@ -276,30 +269,6 @@ class Libbi(ExportMarginMixin, BaseDevice):
             return None
 
     @property
-    def energy_provider(self):
-        """Energy provider information"""
-        if self._connection.app_email and self._connection.app_password:
-            return self._account.energy_provider
-        else:
-            return None
-
-    @property
-    def energy_setup_id(self):
-        """Energy setup ID"""
-        if self._connection.app_email and self._connection.app_password:
-            return self._account.energy_setup_id
-        else:
-            return None
-
-    @property
-    def energy_setup(self):
-        """Energy setup information"""
-        if self._connection.app_email and self._connection.app_password:
-            return self._account.energy_setup
-        else:
-            return None
-
-    @property
     def prefix(self):
         return "L"
 
@@ -352,86 +321,6 @@ class Libbi(ExportMarginMixin, BaseDevice):
         else:
             return False
 
-    async def get_tariff(self):
-        """Get tariff (price bands, slots)"""
-        return await self._account.get_tariff()
-
-    async def set_tariff(self, tariff):
-        """Set tariff (price bands, slots)"""
-        return await self._account.set_tariff(tariff)
-
-    def showTariff(self):
-        # return the tariff settings in a human readable format
-        #
-        # Days: Mon, Tue, Wed, Sat
-        #                            1 1  1 1 1 1  1   1 1 2 2 2 2
-        #      |0 1 2 3 4 5 |6 7 8 9 0 1 |2 3 4 5 6 7 |8 9 0 1 2 3
-        # -----+------------+------------+------------+------------
-        #  15p |XXXX------XX|XXXXXXXXXXXX|XXXXXXXXXXXX|XXXXXXXXXXXX
-        #   1p |----XXXXXX--|------------|------------|------------
-
-        header = "Tariff settings"
-        header = header.center(80, "-")
-        ret = header + "\n"
-
-        # iterate through the energy setup array
-        day_names = [
-            "Sun",
-            "Mon",
-            "Tue",
-            "Wed",
-            "Thu",
-            "Fri",
-            "Sat",
-        ]
-        for tariff in self.energy_setup:
-            ret = ret + "Days: "
-            for day in tariff["days"]:
-                ret = ret + f"{day_names[day]} "
-            ret = ret + "\n\n"
-            # visual representation of the timeslots
-            ret = ret + "     |            |        1 1 |1 1 1 1 1 1 |1 1 2 2 2 2\n"
-            ret = ret + "     |0 1 2 3 4 5 |6 7 8 9 0 1 |2 3 4 5 6 7 |8 9 0 1 2 3\n"
-            ret = ret + "=====+============+============+============+============\n"
-
-            # first get the different price bands (and sort them)
-            prices = []
-            for band in tariff["tariffs"]:
-                if band["price"] not in prices:
-                    prices.append(band["price"])
-            prices.sort()
-
-            # pre-fill the price bands with 'off' values
-            bands_visual = {}
-            for band in prices:
-                bands_visual[band] = (
-                    "------------|------------|------------|------------"
-                )
-
-            # now toggle the slots in the various bands
-            for band in tariff["tariffs"]:
-                p = band["price"]
-                t = band["fromMinutes"]
-                while t < band["toMinutes"]:
-                    # calculate slot position and adjust it for the 6h separators
-                    i = int(t / 30)
-                    i = i + int(i / 12)
-                    bands_visual[p] = (
-                        bands_visual[p][:i] + "X" + bands_visual[p][i + 1 :]
-                    )
-                    t = t + 30
-
-            # finally print the various bands
-            for p in prices:
-                formatted_price = str(int(p)) + "p"
-                formatted_price = formatted_price.center(5)
-                ret = ret + f"{formatted_price}|{bands_visual[p]}\n"
-
-            ret = ret + "\n"
-        ret = ret + "\n"
-
-        return ret
-
     def show(self, short_format=False):
         """Returns a string with all data in human readable format"""
         ret = ""
@@ -472,17 +361,6 @@ class Libbi(ExportMarginMixin, BaseDevice):
         ret = ret + f"CT 6 {self.ct6.name} {self.ct6.power}W phase {self.ct6.phase}\n"
         for key in self.ct_keys:
             ret = ret + f"Energy {key} {self.history_data.get(key, 0)}Wh\n"
-
-        # print energy provider info along with tariff settings
-        if self.energy_provider is not None:
-            header = "Energy provider"
-            header = header.center(80, "-")
-            ret = ret + "\n" + header + "\n"
-            ret = ret + f"Provider: {self.energy_provider['energyProvider']}\n"
-            ret = ret + f"Tariff: {self.energy_provider['tariffName']}\n"
-
-            if self.energy_setup is not None:
-                ret = ret + "\n" + self.showTariff()
 
         if not self._connection.app_email or not self._connection.app_password:
             ret += "No app credentials provided - the above information might not be totally accurate\n"

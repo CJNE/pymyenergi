@@ -25,7 +25,12 @@ class ExportMarginMixin:
         except MyenergiException as e:
             _LOGGER.warning(f"Could not fetch the export margin: {e}")
             return
-        config = (settings or {}).get("config") or {}
+        # A reply of the wrong type leaves the margin unknown
+        if not isinstance(settings, dict):
+            settings = {}
+        config = settings.get("config")
+        if not isinstance(config, dict):
+            config = {}
         self._extra_data["exportMargin"] = config.get("exportMargin")
 
     @property

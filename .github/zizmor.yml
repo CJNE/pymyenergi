@@ -8,6 +8,10 @@ rules:
     ignore:
       # Needs a trusted publisher set up on PyPI first; tracked separately.
       - python-publish.yml
+  self-repository:
+    ignore:
+      # './' is the long-established form; '$/' is new and cannot be tried before a release.
+      - python-publish.yml
   archived-uses:
     ignore:
       # Local pre-commit hook only, not run in CI.

@@ -8,12 +8,27 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    name: Run tests
+    uses: ./.github/workflows/tests.yaml
+
   deploy:
+    name: Build and publish
+    needs: [test]
     runs-on: ubuntu-latest
+    # The PyPI trusted publisher is set up for this environment name.
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write # needed for PyPI trusted publishing
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - name: Check the release tag matches pymyenergi/VERSION
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: python .github/scripts/check_release_tag.py "$TAG"
       - name: Set up Python
         uses: actions/setup-python@v7.1.0
         with:
@@ -27,5 +42,6 @@ jobs:
       - name: Publish package
         uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
+          # Remove these two lines once the trusted publisher exists on PyPI.
           user: __token__
           password: ${{ secrets.PYPI_API_TOKEN }}
