@@ -40,6 +40,12 @@ class ExportMarginMixin:
             return self._extra_data.get("exportMargin")
         return None
 
+    def _show_export_margin(self):
+        """The export margin line of show()"""
+        if self.export_margin is None:
+            return "Export margin: <unavailable>"
+        return f"Export margin: {self.export_margin}W"
+
     async def set_export_margin(self, margin):
         """Set export margin in W, 0-10000 in steps of 50. Requires app credentials"""
         margin = int(margin)

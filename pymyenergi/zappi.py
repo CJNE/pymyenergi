@@ -365,10 +365,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
         ret = ret + f"Minimum green level: {self.minimum_green_level}%\n"
         ret = ret + f"Smartregs charge delay: {self.smartregs_charge_delay}\n"
         ret = ret + f"Being tampered with: {self.being_tampered_with}\n"
-        if self.export_margin is not None:
-            ret = ret + f"Export margin: {self.export_margin}W"
-        else:
-            ret = ret + "Export margin: <unavailable>"
+        ret = ret + self._show_export_margin()
         return ret
 
     async def stop_charge(self):

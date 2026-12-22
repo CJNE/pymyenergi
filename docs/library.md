@@ -225,7 +225,7 @@ Two cases do not use these classes yet:
 - A wrong app email or password when creating the `Connection` raises `botocore.exceptions.ClientError`.
 - A hub reply that is not JSON raises `ValueError`.
 
-A Zappi's app settings are optional: if reading them fails, even because the app login is refused, `refresh()` logs a warning and keeps the last export margin.
+The export margin of a Zappi or Libbi is optional: if reading it fails, even because the app login is refused, `refresh()` logs a warning and keeps the last value.
 
 ## Logging
 

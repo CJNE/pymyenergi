@@ -353,6 +353,7 @@ class Libbi(ExportMarginMixin, BaseDevice):
             ret = ret + f"{self.charge_target}kWh\n"
         else:
             ret = ret + "<unavailable>\n"
+        ret = ret + self._show_export_margin() + "\n"
         ret = ret + f"CT 1 {self.ct1.name} {self.ct1.power}W phase {self.ct1.phase}\n"
         ret = ret + f"CT 2 {self.ct2.name} {self.ct2.power}W phase {self.ct2.phase}\n"
         ret = ret + f"CT 3 {self.ct3.name} {self.ct3.power}W phase {self.ct3.phase}\n"
