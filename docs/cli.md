@@ -162,11 +162,13 @@ myenergi eddi heaterpriority heater2
 | `priority` | number | Set the device priority |
 | `chargefromgrid` | `true` or `false` | Allow charging from the grid (app login) |
 | `chargetarget` | Wh | Set the charge target, for example `10200` (app login) |
+| `exportmargin` | W, 0 to 10000 in steps of 50 | Set the export margin (app login) |
 
 ```bash
 myenergi libbi mode normal
 myenergi libbi chargefromgrid false
 myenergi libbi chargetarget 10200
+myenergi libbi exportmargin 100
 ```
 
 ## Good to know

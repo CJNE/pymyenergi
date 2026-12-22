@@ -6,7 +6,7 @@ pymyenergi talks to three myenergi APIs. None is officially documented: this pag
 | --- | --- | --- | --- |
 | [Hub API](#hub-api) | `director.myenergi.net`, then for example `s18.myenergi.net` | Hub serial and API key | All devices and most controls |
 | [Account API](#account-api) | `myaccount.myenergi.com` | App login | Tariff and Libbi settings |
-| [App API](#app-api) | `app-api.s18.myenergi.net` | App login | Zappi export margin |
+| [App API](#app-api) | `app-api.s18.myenergi.net` | App login | Zappi and Libbi export margin |
 
 ## Hub API
 
@@ -166,7 +166,7 @@ The newer backend of the myenergi app, a [tRPC](https://trpc.io) API. It uses th
 
 | Request | Used for |
 | --- | --- |
-| `GET /device.userDeviceSettings.getSettings?input={"deviceSerialNo":"<serial>"}` | Read the Zappi settings, including `config.exportMargin` |
+| `GET /device.userDeviceSettings.getSettings?input={"deviceSerialNo":"<serial>"}` | Read the Zappi or Libbi settings, including `config.exportMargin` |
 | `POST /device.userDeviceSettings.setSettings` | Set the export margin in W |
 
 The body of the second request, and its reply:

@@ -118,7 +118,7 @@ automation:
 
 ## In the library, not yet in Home Assistant
 
-Zappi export margin, smart charging delay and its cancel command, and tamper flag.
+Zappi and Libbi export margin, Zappi smart charging delay and its cancel command, and tamper flag.
 
 ## Known limitations
 

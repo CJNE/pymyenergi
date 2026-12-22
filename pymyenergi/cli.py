@@ -97,7 +97,11 @@ async def main(args):
             else:
                 devices = [device_factory(conn, args.command, args.serial)]
                 await devices[0].refresh()
-                if args.command == ZAPPI and args.action == "show" and not args.json:
+                if (
+                    args.command in [ZAPPI, LIBBI]
+                    and args.action == "show"
+                    and not args.json
+                ):
                     await devices[0].refresh_extra()
             for device in devices:
                 if args.action == "show":
@@ -158,7 +162,7 @@ async def main(args):
                         sys.exit("A minimum green level must be provided")
                     await device.set_minimum_green_level(args.arg[0])
                     print(f"Minimum green level was set to {args.arg[0]}")
-                elif args.action == "exportmargin" and args.command == ZAPPI:
+                elif args.action == "exportmargin" and args.command in [ZAPPI, LIBBI]:
                     if len(args.arg) < 1 or not args.arg[0].isnumeric():
                         sys.exit("The export margin must be specified in W")
                     try:
@@ -308,6 +312,7 @@ def cli():
             "energy",
             "chargefromgrid",
             "chargetarget",
+            "exportmargin",
         ],
     )
     subparser_libbi.add_argument("arg", nargs="*")

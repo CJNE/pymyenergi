@@ -153,12 +153,14 @@ A Harvi only measures: read `ct1`, `ct2` and `ct3`.
 | `state_of_charge`, `battery_size`, `inverter_size` | %, kWh and kW |
 | `battery_charge`, `battery_discharge`, `grid_import`, `grid_export`, `generated` | kWh from history |
 | `charge_from_grid`, `charge_target` | App login only. The target is **read in kWh** |
+| `export_margin` | W, or `None` without the app login. Call `refresh_extra()` first if you made the device yourself |
 
 | Method | What it does |
 | --- | --- |
 | `set_operating_mode("Normal", "Stopped" or "Export")`, `set_priority(number)` | Change a setting |
 | `set_charge_from_grid(bool)` | Needs the app login |
 | `set_charge_target(wh)` | Needs the app login. The target is **set in Wh** |
+| `set_export_margin(watts)` | 0 to 10000 in steps of 50. Needs the app login |
 
 ## Hub
 
@@ -223,7 +225,7 @@ Two cases do not use these classes yet:
 - A wrong app email or password when creating the `Connection` raises `botocore.exceptions.ClientError`.
 - A hub reply that is not JSON raises `ValueError`.
 
-A Zappi's app settings are optional: if reading them fails, even because the app login is refused, `refresh()` logs a warning and keeps the last export margin.
+The export margin of a Zappi or Libbi is optional: if reading it fails, even because the app login is refused, `refresh()` logs a warning and keeps the last value.
 
 ## Logging
 

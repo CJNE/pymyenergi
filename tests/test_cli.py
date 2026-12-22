@@ -105,6 +105,18 @@ def test_cli_starts_without_an_event_loop():
     assert exit_.value.code == 0
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["zappi", "libbi"])
+async def test_export_margin_is_set_from_the_command_line(command, libbi, capsys):
+    """`myenergi <device> exportmargin 300` sets the margin and says so."""
+    libbi.set_export_margin = AsyncMock(return_value=True)
+
+    await main(arguments(command, "exportmargin", ["300"]))
+
+    libbi.set_export_margin.assert_awaited_once_with("300")
+    assert "Export margin was set to 300W" in capsys.readouterr().out
+
+
 @pytest.fixture(name="hub")
 def hub_fixture():
     """The hub of a CLI run, with a tariff on the account."""
@@ -182,3 +194,14 @@ async def test_libbi_charge_target_is_passed_as_a_number(libbi):
     await main(arguments("libbi", "chargetarget", arg=["10200"]))
 
     libbi.set_charge_target.assert_awaited_once_with(10200)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["zappi", "libbi"])
+async def test_show_of_one_device_reads_the_app_settings(command, libbi):
+    """`myenergi <device> -s <serial> show` reads the app settings, so the export margin is shown."""
+    libbi.refresh_extra = AsyncMock()
+
+    await main(arguments(command, "show"))
+
+    libbi.refresh_extra.assert_awaited_once()

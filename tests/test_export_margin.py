@@ -1,0 +1,140 @@
+"""The export margin, shared by the Zappi and the Libbi (pymyenergi/export_margin.py)."""
+
+import pytest
+
+from pymyenergi.exceptions import MyenergiException
+from pymyenergi.libbi import Libbi
+from pymyenergi.zappi import Zappi
+
+pytestmark = pytest.mark.asyncio
+
+SERIAL = 16042300
+
+
+class FakeConnection:
+    """Answers the export margin calls, and the other app reads a Libbi makes."""
+
+    def __init__(self, app_email="a@b.c", app_password="pw"):
+        self.app_email = app_email
+        self.app_password = app_password
+        self.hub_id = ""
+        self.calls = []
+        self.settings = {"config": {"exportMargin": 150, "minGreenLevel": 100}}
+        self.post_reply = {"success": True, "commandId": "abc"}
+
+    async def get(self, url, data=None, oauth=False):
+        if "LibbiMode" in url:
+            return {"content": {str(SERIAL): True}}
+        return {"content": {"energyTarget": 5000}}
+
+    async def trpc_get(self, procedure, payload):
+        self.calls.append((procedure, payload))
+        if isinstance(self.settings, Exception):
+            raise self.settings
+        return self.settings
+
+    async def trpc_post(self, procedure, payload):
+        self.calls.append((procedure, payload))
+        return self.post_reply
+
+
+@pytest.fixture(name="device_class", params=[Zappi, Libbi])
+def device_class_fixture(request):
+    """Every test runs once for each device that has an export margin."""
+    return request.param
+
+
+def make_device(device_class, connection):
+    return device_class(connection, SERIAL, {"sno": SERIAL})
+
+
+async def test_get_and_set(device_class):
+    """refresh_extra reads the export margin; a confirmed change is remembered."""
+    conn = FakeConnection()
+    device = make_device(device_class, conn)
+    await device.refresh_extra()
+    assert device.export_margin == 150
+
+    assert await device.set_export_margin(300)
+
+    assert device.export_margin == 300
+    assert conn.calls[-1] == (
+        "device.userDeviceSettings.setSettings",
+        {"deviceSerialNo": str(SERIAL), "config": {"exportMargin": 300}},
+    )
+
+
+@pytest.mark.parametrize("reply", [{"success": False}, {}, None])
+async def test_change_not_confirmed_by_the_app_is_not_set(device_class, reply):
+    """If the app does not answer success: true the change is reported as failed."""
+    conn = FakeConnection()
+    device = make_device(device_class, conn)
+    await device.refresh_extra()
+    conn.post_reply = reply
+
+    assert not await device.set_export_margin(300)
+    assert device.export_margin == 150
+
+
+@pytest.mark.parametrize("value", [-50, 10050, 75])
+async def test_validation(device_class, value):
+    """Only 0-10000 W in steps of 50 is accepted."""
+    device = make_device(device_class, FakeConnection())
+    with pytest.raises(ValueError):
+        await device.set_export_margin(value)
+
+
+async def test_without_app_credentials(device_class):
+    """Without the app login nothing is read or sent."""
+    conn = FakeConnection(None, None)
+    device = make_device(device_class, conn)
+    await device.refresh_extra()
+
+    assert device.export_margin is None
+    assert not await device.set_export_margin(100)
+    assert conn.calls == []
+
+
+async def test_failed_read_leaves_it_unknown(device_class):
+    """A failed app settings read is logged and does not raise."""
+    conn = FakeConnection()
+    conn.settings = MyenergiException("CONNECTION_ERROR")
+    device = make_device(device_class, conn)
+
+    await device.refresh_extra()
+
+    assert device.export_margin is None
+
+
+async def test_failed_read_keeps_the_last_value(device_class):
+    """A later failed read does not throw away the margin already known."""
+    conn = FakeConnection()
+    device = make_device(device_class, conn)
+    await device.refresh_extra()
+    conn.settings = MyenergiException("CONNECTION_ERROR")
+
+    await device.refresh_extra()
+
+    assert device.export_margin == 150
+
+
+@pytest.mark.parametrize("settings", [[], 5, "x", {"config": []}, {"config": 5}])
+async def test_settings_of_the_wrong_type_are_ignored(device_class, settings):
+    """Anything but a dict with a dict `config` leaves the margin unknown."""
+    conn = FakeConnection()
+    conn.settings = settings
+    device = make_device(device_class, conn)
+
+    await device.refresh_extra()
+
+    assert device.export_margin is None
+
+
+async def test_show_prints_it(device_class):
+    """show() prints the export margin, or says it is unavailable."""
+    device = make_device(device_class, FakeConnection())
+    assert "Export margin: <unavailable>" in device.show()
+
+    await device.refresh_extra()
+
+    assert "Export margin: 150W" in device.show()

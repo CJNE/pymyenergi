@@ -13,7 +13,7 @@ An async Python library and command line tool for [myenergi](https://myenergi.co
 | Zappi | Status, plug status, charge mode, power per CT, locks, boost settings, energy history | Charge mode, boost, smart boost, stop, unlock, minimum green level, phases, priority, export margin\* |
 | Eddi | Status, active heater, temperatures, power per CT, energy history | Mode, boost, heater priority, device priority |
 | Harvi | Power per CT | |
-| Libbi | Status, state of charge, mode, power per CT, energy history, charge target\*, charge from grid\* | Mode, priority, charge target\*, charge from grid\* |
+| Libbi | Status, state of charge, mode, power per CT, energy history, charge target\*, charge from grid\* | Mode, priority, charge target\*, charge from grid\*, export margin\* |
 
 \* Needs the app login, see [Credentials](#credentials).
 
@@ -43,7 +43,7 @@ There are two separate logins:
 | Login | What you need | Used for |
 | --- | --- | --- |
 | Hub login (required) | Hub serial number and API key | Reading all devices and most controls |
-| App login (optional) | Email and password of the myenergi app | Zappi export margin, Libbi charge target, Libbi charge from grid, tariff |
+| App login (optional) | Email and password of the myenergi app | Zappi and Libbi export margin, Libbi charge target, Libbi charge from grid, tariff |
 
 Create the API key in your [myenergi account](https://myaccount.myenergi.com); see [How do I get an API key?](https://support.myenergi.com/hc/en-gb/articles/5069627351185-How-do-I-get-an-API-key-). The API key is not your app password.
 
