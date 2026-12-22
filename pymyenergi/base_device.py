@@ -105,6 +105,8 @@ class BaseDevice(ABC):
         # An error object, another shape or an empty list: no device data
         if not isinstance(devices, list) or not devices:
             raise unexpected_response(url, response)
+        if not isinstance(devices[0], dict):
+            raise unexpected_response(url, response)
         return devices[0]
 
     async def energy_today(self, raw_response=False):
