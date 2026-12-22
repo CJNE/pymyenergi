@@ -65,11 +65,11 @@ async def test_charge_from_grid_reports_a_refused_change(libbi, capsys):
     """Without an app login the Libbi refuses; the CLI must not claim it worked."""
     libbi.set_charge_from_grid.return_value = False
 
-    await main(arguments("libbi", "chargefromgrid", ["true"]))
+    with pytest.raises(SystemExit) as exit_:
+        await main(arguments("libbi", "chargefromgrid", ["true"]))
 
-    out = capsys.readouterr().out
-    assert "Could not set charge from grid" in out
-    assert "was set to" not in out
+    assert "Could not set charge from grid" in str(exit_.value)
+    assert "was set to" not in capsys.readouterr().out
 
 
 @pytest.mark.asyncio
@@ -77,11 +77,11 @@ async def test_charge_target_reports_a_refused_change(libbi, capsys):
     """Same for the charge target."""
     libbi.set_charge_target.return_value = False
 
-    await main(arguments("libbi", "chargetarget", ["10200"]))
+    with pytest.raises(SystemExit) as exit_:
+        await main(arguments("libbi", "chargetarget", ["10200"]))
 
-    out = capsys.readouterr().out
-    assert "Could not set charge target" in out
-    assert "was set to" not in out
+    assert "Could not set charge target" in str(exit_.value)
+    assert "was set to" not in capsys.readouterr().out
 
 
 @pytest.mark.asyncio
@@ -205,3 +205,101 @@ async def test_show_of_one_device_reads_the_app_settings(command, libbi):
     await main(arguments(command, "show"))
 
     libbi.refresh_extra.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_zappi_unlock_sends_the_unlock(libbi, capsys):
+    """`myenergi zappi unlock` unlocks the Zappi and says so."""
+    libbi.unlock = AsyncMock(return_value=True)
+
+    await main(arguments("zappi", "unlock"))
+
+    libbi.unlock.assert_awaited_once_with()
+    assert "unlocked" in capsys.readouterr().out
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["boost", "smart-boost"])
+async def test_zappi_boost_without_arguments_explains_what_is_needed(action, libbi):
+    """A missing amount (or time) gives a message, not an IndexError."""
+    libbi.start_boost = AsyncMock(return_value=True)
+    libbi.start_smart_boost = AsyncMock(return_value=True)
+
+    with pytest.raises(SystemExit) as exit_:
+        await main(arguments("zappi", action))
+
+    assert "must be specified" in str(exit_.value)
+    libbi.start_boost.assert_not_awaited()
+    libbi.start_smart_boost.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_zappi_smart_boost_without_a_time_explains_what_is_needed(libbi):
+    """Smart boost needs both an amount and a time."""
+    libbi.start_smart_boost = AsyncMock(return_value=True)
+
+    with pytest.raises(SystemExit) as exit_:
+        await main(arguments("zappi", "smart-boost", ["10"]))
+
+    assert "must be specified" in str(exit_.value)
+    libbi.start_smart_boost.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("command", "action", "arg", "method"),
+    [
+        ("zappi", "boost", ["10"], "start_boost"),
+        ("zappi", "smart-boost", ["10", "07:00"], "start_smart_boost"),
+        ("eddi", "boost", ["heater1", "30"], "manual_boost"),
+        ("zappi", "priority", ["1"], "set_priority"),
+        ("eddi", "priority", ["1"], "set_priority"),
+        ("eddi", "heaterpriority", ["heater1"], "set_heater_priority"),
+    ],
+)
+async def test_refused_action_exits_with_an_error(
+    command, action, arg, method, libbi, capsys
+):
+    """When the device refuses, the command exits non-zero and does not claim success."""
+    setattr(libbi, method, AsyncMock(return_value=False))
+
+    with pytest.raises(SystemExit) as exit_:
+        await main(arguments(command, action, arg))
+
+    assert isinstance(exit_.value.code, str)
+    assert "Could not" in exit_.value.code
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.asyncio
+async def test_export_margin_refused_with_an_app_login_does_not_blame_the_login(
+    libbi,
+):
+    """If the app refuses the margin, the message must not say the login is missing."""
+    libbi.set_export_margin = AsyncMock(return_value=False)
+    args = arguments("zappi", "exportmargin", ["300"])
+    args.skip_oauth = False
+    args.app_email = "me@example.com"
+    args.app_password = "secret"
+
+    with (
+        patch("pymyenergi.cli.Connection", return_value=AsyncMock()),
+        pytest.raises(SystemExit) as exit_,
+    ):
+        await main(args)
+
+    assert "Could not set the export margin" in str(exit_.value)
+    assert "required" not in str(exit_.value)
+
+
+@pytest.mark.asyncio
+async def test_export_margin_refused_without_an_app_login_says_a_login_is_needed(
+    libbi,
+):
+    """Without an app login, the message points at the login."""
+    libbi.set_export_margin = AsyncMock(return_value=False)
+
+    with pytest.raises(SystemExit) as exit_:
+        await main(arguments("zappi", "exportmargin", ["300"]))
+
+    assert "App credentials are required" in str(exit_.value)

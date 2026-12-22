@@ -31,10 +31,9 @@ async def tariff_command(hub, args):
         sys.exit("The new tariff must be specified, as JSON")
     await hub.refresh_tariff()
     if args.action == "set":
-        if await hub.set_tariff(args.arg[0]):
-            print("Tariff was updated")
-        else:
-            print("Failed to update tariff")
+        if not await hub.set_tariff(args.arg[0]):
+            sys.exit("Failed to update tariff")
+        print("Tariff was updated")
         return
     if hub.energy_provider is None:
         sys.exit("No tariff found (an app login is needed)")
@@ -146,17 +145,19 @@ async def main(args):
                         "False",
                     ]:
                         sys.exit("A mode must be specified, one of true or false")
-                    if await device.set_charge_from_grid(args.arg[0].lower() == "true"):
-                        print(f"Charge from grid was set to {args.arg[0].capitalize()}")
-                    else:
-                        print("Could not set charge from grid, an app login is needed")
+                    if not await device.set_charge_from_grid(
+                        args.arg[0].lower() == "true"
+                    ):
+                        sys.exit(
+                            "Could not set charge from grid, an app login is needed"
+                        )
+                    print(f"Charge from grid was set to {args.arg[0].capitalize()}")
                 elif args.action == "chargetarget" and args.command == LIBBI:
                     if len(args.arg) < 1 or not args.arg[0].isnumeric():
                         sys.exit("The charge target must be specified in Wh")
-                    if await device.set_charge_target(int(args.arg[0])):
-                        print(f"Charge target was set to {args.arg[0]}Wh")
-                    else:
-                        print("Could not set charge target, an app login is needed")
+                    if not await device.set_charge_target(int(args.arg[0])):
+                        sys.exit("Could not set charge target, an app login is needed")
+                    print(f"Charge target was set to {args.arg[0]}Wh")
                 elif args.action == "mingreen" and args.command == ZAPPI:
                     if len(args.arg) < 1:
                         sys.exit("A minimum green level must be provided")
@@ -170,15 +171,23 @@ async def main(args):
                     except ValueError as e:
                         sys.exit(str(e))
                     if not ok:
-                        sys.exit(
-                            "App credentials are required to set the export margin"
-                        )
+                        if not (args.app_email and args.app_password):
+                            sys.exit(
+                                "App credentials are required to set the export margin"
+                            )
+                        sys.exit("Could not set the export margin, the app refused it")
                     print(f"Export margin was set to {args.arg[0]}W")
                 elif args.action == "boost" and args.command == ZAPPI:
-                    if await device.start_boost(args.arg[0]):
-                        print(f"Start boosting with {args.arg[0]}kWh")
-                    else:
-                        print("Could not start boost, charge mode must be Eco or Eco+")
+                    if len(args.arg) < 1:
+                        sys.exit("The boost amount must be specified, in kWh")
+                    if not await device.start_boost(args.arg[0]):
+                        sys.exit(
+                            "Could not start boost, charge mode must be Eco or Eco+"
+                        )
+                    print(f"Start boosting with {args.arg[0]}kWh")
+                elif args.action == "unlock" and args.command == ZAPPI:
+                    await device.unlock()
+                    print("Charger was unlocked")
                 elif args.action == "cancel-delay" and args.command == ZAPPI:
                     await device.cancel_smartregs_charge_delay()
                     print("Cancelled smart regs delay")
@@ -188,36 +197,36 @@ async def main(args):
                         sys.exit(
                             f"A boost target and time must be specified, one of {targets}"
                         )
-                    if await device.manual_boost(args.arg[0], args.arg[1]):
-                        print(f"Start boosting {args.arg[0]} for {args.arg[1]} minutes")
-                    else:
-                        print("Could not start boost")
+                    if not await device.manual_boost(args.arg[0], args.arg[1]):
+                        sys.exit("Could not start boost")
+                    print(f"Start boosting {args.arg[0]} for {args.arg[1]} minutes")
                 elif args.action == "priority" and args.command in [EDDI, ZAPPI, LIBBI]:
                     if len(args.arg) < 1:
                         sys.exit("A priority must be specified, a number")
-                    if await device.set_priority(args.arg[0]):
-                        print(f"Device priority was set to {args.arg[0]}")
-                    else:
-                        print("Could not set heater priority")
+                    if not await device.set_priority(args.arg[0]):
+                        sys.exit("Could not set device priority")
+                    print(f"Device priority was set to {args.arg[0]}")
                 elif args.action == "heaterpriority" and args.command == EDDI:
                     if len(args.arg) < 1 or args.arg[0] not in BOOST_TARGETS:
                         targets = ", ".join(BOOST_TARGETS)
                         sys.exit(
                             f"A priority target must be specified, one of {targets}"
                         )
-                    if await device.set_heater_priority(args.arg[0]):
-                        print(f"Heater priority was set to {args.arg[0]}")
-                    else:
-                        print("Could not set heater priority")
+                    if not await device.set_heater_priority(args.arg[0]):
+                        sys.exit("Could not set heater priority")
+                    print(f"Heater priority was set to {args.arg[0]}")
                 elif args.action == "smart-boost" and args.command == ZAPPI:
-                    if await device.start_smart_boost(args.arg[0], args.arg[1]):
-                        print(
-                            f"Start smart boosting with {args.arg[0]}kWh complete by {args.arg[1]}"
+                    if len(args.arg) < 2:
+                        sys.exit(
+                            "The boost amount (kWh) and the time to complete by must be specified"
                         )
-                    else:
-                        print(
+                    if not await device.start_smart_boost(args.arg[0], args.arg[1]):
+                        sys.exit(
                             "Could not start smart boost, charge mode must be Eco or Eco+"
                         )
+                    print(
+                        f"Start smart boosting with {args.arg[0]}kWh complete by {args.arg[1]}"
+                    )
     except WrongCredentials:
         sys.exit("Wrong username or password")
 
