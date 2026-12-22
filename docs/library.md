@@ -13,7 +13,13 @@ pymyenergi is an async library built on [httpx](https://www.python-httpx.org). I
 
 ```python
 Connection(
-    username, password, app_password=None, app_email=None, timeout=20, asyncClient=None
+    username,
+    password,
+    app_password=None,
+    app_email=None,
+    timeout=20,
+    asyncClient=None,
+    lazy_app_login=False,
 )
 ```
 
@@ -23,6 +29,7 @@ Connection(
 | `app_password`, `app_email` | Optional app login. Pass them by name: the password comes first |
 | `timeout` | Seconds to wait for each request |
 | `asyncClient` | Your own `httpx.AsyncClient`. Without it, the connection makes one |
+| `lazy_app_login` | Sign in to the app at the first app request (or `checkAndUpdateToken()`) instead of at creation |
 
 If you pass your own client, you close it. Otherwise close it when you are done: `await conn.asyncClient.aclose()`.
 
@@ -35,6 +42,8 @@ conn = await asyncio.to_thread(
 await conn.discoverLocations()  # needed for guest accounts
 await conn.discoverHubs()  # needed for the tariff
 ```
+
+With `lazy_app_login=True` creating the connection does not block, and a failing app login only affects app requests. A Libbi then reports its app settings as `None`.
 
 After that, app requests renew the login token when needed. The library does not store tokens or credentials.
 

@@ -1,6 +1,7 @@
 import logging
 
 from pymyenergi.connection import Connection
+from pymyenergi.exceptions import MyenergiException
 
 from . import LIBBI
 from .base_device import BaseDevice
@@ -105,23 +106,32 @@ class Libbi(ExportMarginMixin, BaseDevice):
     async def refresh_extra(self):
         # only refresh this data if we have app credentials
         if self._connection.app_email and self._connection.app_password:
-            # check if charge from grid is enabled
-            chargeFromGrid = await self._connection.get(
-                "/api/AccountAccess/LibbiMode?serialNo=" + str(self.serial_number),
-                oauth=True,
-            )
-            self._extra_data["charge_from_grid"] = chargeFromGrid["content"][
-                str(self.serial_number)
-            ]
-
-            # check the target for grid charging
-            chargeTarget = await self._connection.get(
-                "/api/AccountAccess/" + str(self.serial_number) + "/LibbiChargeSetup",
-                oauth=True,
-            )
-            self._extra_data["charge_target"] = chargeTarget["content"]["energyTarget"]
+            # A failing app login must not stop the hub data from being read
+            try:
+                await self._refresh_app_settings()
+            except MyenergiException as e:
+                _LOGGER.warning(f"Could not fetch the libbi app settings: {e}")
+                return
 
             await self._refresh_export_margin()
+
+    async def _refresh_app_settings(self):
+        """Read charge from grid and the charge target from the app API."""
+        # check if charge from grid is enabled
+        chargeFromGrid = await self._connection.get(
+            "/api/AccountAccess/LibbiMode?serialNo=" + str(self.serial_number),
+            oauth=True,
+        )
+        self._extra_data["charge_from_grid"] = chargeFromGrid["content"][
+            str(self.serial_number)
+        ]
+
+        # check the target for grid charging
+        chargeTarget = await self._connection.get(
+            "/api/AccountAccess/" + str(self.serial_number) + "/LibbiChargeSetup",
+            oauth=True,
+        )
+        self._extra_data["charge_target"] = chargeTarget["content"]["energyTarget"]
 
     @property
     def kind(self):
@@ -262,11 +272,13 @@ class Libbi(ExportMarginMixin, BaseDevice):
 
     @property
     def charge_target(self):
-        """Libbi charge target"""
-        if self._connection.app_email and self._connection.app_password:
-            return self._extra_data.get("charge_target", 0) / 1000
-        else:
+        """Libbi charge target in kWh, None until it has been read"""
+        if not (self._connection.app_email and self._connection.app_password):
             return None
+        target = self._extra_data.get("charge_target")
+        if target is None:
+            return None
+        return target / 1000
 
     @property
     def prefix(self):

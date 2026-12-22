@@ -49,6 +49,16 @@ def _wait_before_retry(attempt, response=None):
     return _BASE_WAIT * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
 
 
+def _app_login_error(err):
+    """The library error for a failed AWS Cognito call (login or token renewal)."""
+    if isinstance(err, ClientError):
+        code = err.response.get("Error", {}).get("Code")
+        # A wrong password or an unknown email: the user must log in again
+        if code in ("NotAuthorizedException", "UserNotFoundException"):
+            return WrongAppCredentials("APP_LOGIN_REFUSED")
+    return MyenergiException(f"APP_LOGIN_ERROR: {err}")
+
+
 _TRPC_BASE_URL = "https://app-api.s18.myenergi.net"
 
 
@@ -63,6 +73,7 @@ class Connection:
         app_email: str = None,
         timeout: int = 20,
         asyncClient=None,
+        lazy_app_login: bool = False,
     ) -> None:
         """Initialize connection object."""
         self.timeout = timeout
@@ -78,14 +89,26 @@ class Connection:
         self.app_email = app_email
         self.auth = httpx.DigestAuth(self.username, self.password)
         self.headers = {"User-Agent": "Wget/1.14 (linux-gnu)"}
-        if self.app_email and self.app_password:
-            self.oauth = Cognito(_USER_POOL_ID, _CLIENT_ID, username=self.app_email)
-            self.oauth.authenticate(password=self.app_password)
-            self.oauth_headers = {"Authorization": f"Bearer {self.oauth.access_token}"}
+        self.oauth = None
+        # With lazy_app_login the first app request signs in instead, so a failing
+        # app login cannot stop the caller from using the hub
+        if self.app_email and self.app_password and not lazy_app_login:
+            self._app_login()
         self.do_query_asn = True
         self.invitation_id = ""
         self.hub_id = ""
         _LOGGER.debug("New connection created")
+
+    def _app_login(self):
+        """Sign in with the app email and password. Blocks."""
+        try:
+            oauth = Cognito(_USER_POOL_ID, _CLIENT_ID, username=self.app_email)
+            oauth.authenticate(password=self.app_password)
+        except (ClientError, BotoCoreError) as err:
+            raise _app_login_error(err) from err
+        # Only a login that worked is kept, so a failed one is tried again
+        self.oauth = oauth
+        self.oauth_headers = {"Authorization": f"Bearer {oauth.access_token}"}
 
     def _checkMyenergiServerURL(self, response):
         """Remember the server a reply names.
@@ -131,24 +154,22 @@ class Connection:
             self.hub_id = hubs["content"]["hubs"][0]["hub"]["id"]
 
     def checkAndUpdateToken(self, force=False):
-        """Renew the app access token if it expired (or always, with force)."""
+        """Renew the app access token if it expired (or always, with force).
+
+        Signs in first if that has not happened yet (lazy_app_login).
+        """
         # check if we have oauth credentials
         if self.app_email and self.app_password:
+            if self.oauth is None:
+                self._app_login()
+                return
             try:
                 if force:
                     self.oauth.renew_access_token()
                 else:
                     self.oauth.check_token()
-            except ClientError as err:
-                if (
-                    err.response.get("Error", {}).get("Code")
-                    == "NotAuthorizedException"
-                ):
-                    # The app login is no longer accepted: log in again
-                    raise WrongAppCredentials("APP_LOGIN_REFUSED") from err
-                raise MyenergiException(f"APP_LOGIN_ERROR: {err}") from err
-            except BotoCoreError as err:
-                raise MyenergiException(f"APP_LOGIN_ERROR: {err}") from err
+            except (ClientError, BotoCoreError) as err:
+                raise _app_login_error(err) from err
             self.oauth_headers = {"Authorization": f"Bearer {self.oauth.access_token}"}
 
     async def _send_app(self, method, url, json=None, base=None, params=None):
@@ -269,7 +290,10 @@ class Connection:
                 _LOGGER.debug(f"GET status {response.status_code}")
                 self._checkMyenergiServerURL(response)
                 if response.status_code == 200:
-                    return response.json()
+                    try:
+                        return response.json()
+                    except ValueError as err:
+                        raise MyenergiException("HUB_REPLY_NOT_JSON") from err
                 elif response.status_code == 401:
                     raise WrongCredentials()
                 # Make sure to query for ASN next request, might be a server problem
