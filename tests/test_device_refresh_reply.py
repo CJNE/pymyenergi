@@ -18,7 +18,9 @@ class ReplyConnection:
 
 
 @pytest.mark.parametrize("device_class", [Zappi, Eddi, Harvi, Libbi])
-@pytest.mark.parametrize("shape", ["error", "list", "empty", "not a list"])
+@pytest.mark.parametrize(
+    "shape", ["error", "list", "empty", "not a list", "not an object"]
+)
 async def test_refresh_of_one_device_raises_myenergi_exception(device_class, shape):
     """An error object or another shape is a MyenergiException, not a KeyError."""
     device = device_class(None, 1, {"sno": 1})
@@ -27,6 +29,7 @@ async def test_refresh_of_one_device_raises_myenergi_exception(device_class, sha
         "list": [],
         "empty": {device.kind: []},
         "not a list": {device.kind: 5},
+        "not an object": {device.kind: [5]},
     }[shape]
     device._connection = ReplyConnection(reply)
 
