@@ -181,10 +181,11 @@ class Eddi(BaseDevice):
         """Stopped or normal mode"""
         mode_int = EDDI_MODES.index(mode.capitalize())
         await self._connection.get(f"/cgi-eddi-mode-E{self._serialno}-{mode_int}")
-        if mode_int == 0:
+        if mode_int == MODE_STOPPED:
             self._data["sta"] = 6
-        else:
-            self._data["sta"] = 5
+        elif self._data.get("sta") == 6:
+            # No longer stopped: show Paused until the next refresh
+            self._data["sta"] = 1
         return True
 
     async def manual_boost(self, target: str, time: int):
