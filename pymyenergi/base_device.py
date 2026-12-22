@@ -99,11 +99,13 @@ class BaseDevice(ABC):
 
     async def fetch_data(self):
         """Fetch data from myenergi"""
-        response = await self._connection.get(
-            f"/cgi-jstatus-{self.prefix}{self._serialno}"
-        )
-        data = response[self.kind][0]
-        return data
+        url = f"/cgi-jstatus-{self.prefix}{self._serialno}"
+        response = await self._connection.get(url)
+        devices = response.get(self.kind) if isinstance(response, dict) else None
+        # An error object, another shape or an empty list: no device data
+        if not isinstance(devices, list) or not devices:
+            raise unexpected_response(url, response)
+        return devices[0]
 
     async def energy_today(self, raw_response=False):
         today = datetime.now(UTC)
