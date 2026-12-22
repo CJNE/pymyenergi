@@ -171,7 +171,7 @@ async def main(args):
                     except ValueError as e:
                         sys.exit(str(e))
                     if not ok:
-                        if not (args.app_email and args.app_password):
+                        if not (app_email and app_password):
                             sys.exit(
                                 "App credentials are required to set the export margin"
                             )

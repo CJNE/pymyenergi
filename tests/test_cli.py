@@ -303,3 +303,35 @@ async def test_export_margin_refused_without_an_app_login_says_a_login_is_needed
         await main(arguments("zappi", "exportmargin", ["300"]))
 
     assert "App credentials are required" in str(exit_.value)
+
+
+@pytest.mark.asyncio
+async def test_export_margin_refused_after_typing_the_app_login_at_the_prompt(libbi):
+    """A login typed at the prompt counts, so the message does not ask for one."""
+    libbi.set_export_margin = AsyncMock(return_value=False)
+    args = arguments("zappi", "exportmargin", ["300"])
+    args.skip_oauth = False
+
+    with (
+        patch("pymyenergi.cli.Connection", return_value=AsyncMock()),
+        patch("builtins.input", return_value="me@example.com"),
+        patch("pymyenergi.cli.getpass", return_value="secret"),
+        pytest.raises(SystemExit) as exit_,
+    ):
+        await main(args)
+
+    assert "the app refused it" in str(exit_.value)
+
+
+@pytest.mark.asyncio
+async def test_export_margin_with_skip_oauth_says_a_login_is_needed(libbi):
+    """`--skip-oauth` ignores a configured app login, so the message says one is needed."""
+    libbi.set_export_margin = AsyncMock(return_value=False)
+    args = arguments("zappi", "exportmargin", ["300"])
+    args.app_email = "me@example.com"
+    args.app_password = "secret"
+
+    with pytest.raises(SystemExit) as exit_:
+        await main(args)
+
+    assert "App credentials are required" in str(exit_.value)
