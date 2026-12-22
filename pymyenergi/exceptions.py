@@ -48,7 +48,17 @@ class MyenergiException(Exception):
 
 def unexpected_response(url, body):
     """Exception for an HTTP 200 answer whose body has the wrong shape, e.g. an API error object."""
-    return MyenergiException(f"Unexpected response from {url}: {str(body)[:200]}")
+    # Never put the reply's values in the message: account replies can hold
+    # private data, and messages end up in logs
+    if not isinstance(body, dict):
+        return MyenergiException(
+            f"Unexpected response from {url}: got {type(body).__name__}"
+        )
+    message = f"Unexpected response from {url}: fields {sorted(body)}"
+    # status and statustext are the API's own error code and reason
+    if "status" in body:
+        message = f"{message}, status {body['status']} {body.get('statustext', '')}"
+    return MyenergiException(message)
 
 
 class WrongCredentials(MyenergiException):
