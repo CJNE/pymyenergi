@@ -281,7 +281,6 @@ class Libbi(ExportMarginMixin, BaseDevice):
 
     async def set_operating_mode(self, mode: str):
         """Set operating mode"""
-        print("current mode", self.get_mode_description(self._data["lmo"]))
         mode_int = LIBBI_MODE_CONFIG[mode.capitalize()]["mode_int"]
         await self._connection.get(
             f"/cgi-libbi-mode-{self.prefix}{self._serialno}-{mode_int}"
