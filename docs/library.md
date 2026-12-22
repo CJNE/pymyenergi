@@ -58,6 +58,8 @@ print(client.power_grid, client.energy_imported)
 | `get_devices_sync(kind="all")` | Return the devices of the last refresh |
 | `get_power_totals()` | Return all site totals as a dictionary |
 
+A device that is missing from a reply is kept, with its last values, and updated again when it returns. This is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
+
 `client.hub` is the [Hub](#hub), which holds the tariff. `refresh()` does not read it.
 
 | Property | Meaning |
