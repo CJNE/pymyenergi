@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from pymyenergi.exceptions import WrongAppCredentials
 from pymyenergi.libbi import Libbi
 
 pytestmark = pytest.mark.asyncio
@@ -53,3 +54,22 @@ async def test_refresh_extra_reads_only_the_libbi_settings():
     assert libbi.charge_from_grid is True
     assert libbi.charge_target == 5.0
     assert not hasattr(libbi, "get_tariff")
+
+
+async def test_refused_app_login_does_not_stop_a_refresh(caplog):
+    """Without a working app login the app settings are unknown, not an error."""
+
+    class RefusedConnection:
+        app_email = "me@example.com"
+        app_password = "x"
+
+        async def get(self, url, data=None, oauth=False):
+            raise WrongAppCredentials()
+
+    libbi = Libbi(RefusedConnection(), "24047164")
+
+    await libbi.refresh_extra()
+
+    assert libbi.charge_target is None
+    assert libbi.charge_from_grid is None
+    assert "Could not fetch the libbi app settings" in caplog.text

@@ -776,3 +776,43 @@ async def test_hub_reply_that_is_not_json_is_a_myenergi_error(connection, httpx_
 
     with pytest.raises(MyenergiException):
         await connection.get("/cgi-jstatus-Z")
+
+
+def lazy_connection(cognito, **kwargs):
+    """Make a connection that signs in to the app only when first needed."""
+    return Connection(
+        "10000000",
+        "hub-password",
+        app_email="me@example.com",
+        app_password="x",
+        lazy_app_login=True,
+        **kwargs,
+    )
+
+
+async def test_lazy_app_login_signs_in_on_first_use():
+    """With lazy_app_login, creating a connection does not sign in."""
+    with patch("pymyenergi.connection.Cognito") as cognito:
+        cognito.return_value.access_token = "token"
+        connection = lazy_connection(cognito)
+        cognito.assert_not_called()
+
+        connection.checkAndUpdateToken()
+
+    cognito.return_value.authenticate.assert_called_once_with(password="x")
+    assert connection.oauth_headers == {"Authorization": "Bearer token"}
+
+
+async def test_lazy_app_login_is_tried_again_after_a_failure():
+    """A failed lazy sign-in raises a library error and the next use tries again."""
+    offline = EndpointConnectionError(endpoint_url="x")
+    with patch("pymyenergi.connection.Cognito") as cognito:
+        cognito.return_value.access_token = "token"
+        cognito.return_value.authenticate.side_effect = [offline, None]
+        connection = lazy_connection(cognito)
+
+        with pytest.raises(MyenergiException):
+            connection.checkAndUpdateToken()
+        connection.checkAndUpdateToken()
+
+    assert cognito.return_value.authenticate.call_count == 2
