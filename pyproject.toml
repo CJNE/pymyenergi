@@ -41,3 +41,6 @@ files = ["pymyenergi"]
 # Start lenient, tighten later: the code is only partly annotated
 ignore_missing_imports = true
 check_untyped_defs = false
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
