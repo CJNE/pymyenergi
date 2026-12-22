@@ -4,9 +4,8 @@ import pytest
 
 from pymyenergi.eddi import Eddi
 
-pytestmark = pytest.mark.asyncio
 
-
+@pytest.mark.asyncio
 async def test_refresh(eddi_fetch_data_fixture):
     """Test Zappi data"""
     eddi = Eddi({}, 16042300)
@@ -15,6 +14,7 @@ async def test_refresh(eddi_fetch_data_fixture):
     assert eddi.consumed_session == 8.2
 
 
+@pytest.mark.asyncio
 async def test_boost(eddi_fetch_data_fixture):
     """Test Zappi data"""
     eddi = Eddi(type("", (), {})(), 16042300)

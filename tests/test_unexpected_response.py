@@ -9,8 +9,6 @@ from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import TimeoutException
 from pymyenergi.zappi import Zappi
 
-pytestmark = pytest.mark.asyncio
-
 ERROR_BODY = {"status": "-14", "statustext": "Server busy"}
 KEYS = {"H1234": [{"key": "siteName", "val": "Test Site"}]}
 
@@ -28,12 +26,14 @@ class FakeConnection:
         raise AssertionError(f"unexpected url {url}")
 
 
+@pytest.mark.asyncio
 async def test_refresh_error_body_raises_myenergi_exception():
     conn = FakeConnection({"/cgi-get-app-key-": KEYS, "/cgi-jstatus-": ERROR_BODY})
     with pytest.raises(MyenergiException, match="Server busy"):
         await MyenergiClient(conn).refresh()
 
 
+@pytest.mark.asyncio
 async def test_refresh_error_body_for_keys_is_not_cached():
     conn = FakeConnection({"/cgi-get-app-key-": ERROR_BODY, "/cgi-jstatus-": []})
     client = MyenergiClient(conn)
@@ -44,6 +44,7 @@ async def test_refresh_error_body_for_keys_is_not_cached():
     assert client.site_name == "Test Site"
 
 
+@pytest.mark.asyncio
 async def test_history_error_body_raises_myenergi_exception():
     conn = FakeConnection({"/cgi-jdayhour-": ERROR_BODY})
     zappi = Zappi(conn, 12345678, {"sno": 12345678})
