@@ -15,6 +15,7 @@ import httpx
 import pytest
 import pytest_asyncio
 from botocore.exceptions import ClientError
+from botocore.exceptions import EndpointConnectionError
 
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
@@ -732,3 +733,46 @@ async def test_trpc_wraps_a_reply_of_the_wrong_shape(app_connection, httpx_mock,
         await app_connection.trpc_get(
             "device.userDeviceSettings.getSettings", {"deviceSerialNo": "1"}
         )
+
+
+def connection_with_login_error(error):
+    """Make a connection whose AWS Cognito login fails with the given error."""
+    with patch("pymyenergi.connection.Cognito") as cognito:
+        cognito.return_value.authenticate.side_effect = error
+        return Connection(
+            "10000000", "hub-password", app_email="me@example.com", app_password="x"
+        )
+
+
+@pytest.mark.parametrize("code", ["NotAuthorizedException", "UserNotFoundException"])
+async def test_refused_app_login_is_wrong_app_credentials(code):
+    """A wrong app email or password raises WrongAppCredentials, not a raw boto error."""
+    refused = ClientError({"Error": {"Code": code}}, "InitiateAuth")
+
+    with pytest.raises(WrongAppCredentials):
+        connection_with_login_error(refused)
+
+
+async def test_app_login_failing_for_another_reason_is_a_myenergi_error():
+    """Any other AWS error at login is a MyenergiException, not a login refusal."""
+    broken = ClientError({"Error": {"Code": "InternalErrorException"}}, "InitiateAuth")
+
+    with pytest.raises(MyenergiException) as error:
+        connection_with_login_error(broken)
+
+    assert not isinstance(error.value, WrongCredentials)
+
+
+async def test_app_login_network_failure_is_a_myenergi_error():
+    """A boto network error at login is a MyenergiException."""
+    with pytest.raises(MyenergiException):
+        connection_with_login_error(EndpointConnectionError(endpoint_url="x"))
+
+
+async def test_hub_reply_that_is_not_json_is_a_myenergi_error(connection, httpx_mock):
+    """A 200 reply with a body that is not JSON raises MyenergiException, not ValueError."""
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
+    server_reply(httpx_mock, SERVER_A, content=b"<html>maintenance</html>")
+
+    with pytest.raises(MyenergiException):
+        await connection.get("/cgi-jstatus-Z")

@@ -49,6 +49,16 @@ def _wait_before_retry(attempt, response=None):
     return _BASE_WAIT * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
 
 
+def _app_login_error(err):
+    """The library error for a failed AWS Cognito call (login or token renewal)."""
+    if isinstance(err, ClientError):
+        code = err.response.get("Error", {}).get("Code")
+        # A wrong password or an unknown email: the user must log in again
+        if code in ("NotAuthorizedException", "UserNotFoundException"):
+            return WrongAppCredentials("APP_LOGIN_REFUSED")
+    return MyenergiException(f"APP_LOGIN_ERROR: {err}")
+
+
 _TRPC_BASE_URL = "https://app-api.s18.myenergi.net"
 
 
@@ -80,7 +90,10 @@ class Connection:
         self.headers = {"User-Agent": "Wget/1.14 (linux-gnu)"}
         if self.app_email and self.app_password:
             self.oauth = Cognito(_USER_POOL_ID, _CLIENT_ID, username=self.app_email)
-            self.oauth.authenticate(password=self.app_password)
+            try:
+                self.oauth.authenticate(password=self.app_password)
+            except (ClientError, BotoCoreError) as err:
+                raise _app_login_error(err) from err
             self.oauth_headers = {"Authorization": f"Bearer {self.oauth.access_token}"}
         self.do_query_asn = True
         self.invitation_id = ""
@@ -139,16 +152,8 @@ class Connection:
                     self.oauth.renew_access_token()
                 else:
                     self.oauth.check_token()
-            except ClientError as err:
-                if (
-                    err.response.get("Error", {}).get("Code")
-                    == "NotAuthorizedException"
-                ):
-                    # The app login is no longer accepted: log in again
-                    raise WrongAppCredentials("APP_LOGIN_REFUSED") from err
-                raise MyenergiException(f"APP_LOGIN_ERROR: {err}") from err
-            except BotoCoreError as err:
-                raise MyenergiException(f"APP_LOGIN_ERROR: {err}") from err
+            except (ClientError, BotoCoreError) as err:
+                raise _app_login_error(err) from err
             self.oauth_headers = {"Authorization": f"Bearer {self.oauth.access_token}"}
 
     async def _send_app(self, method, url, json=None, base=None, params=None):
@@ -269,7 +274,10 @@ class Connection:
                 _LOGGER.debug(f"GET status {response.status_code}")
                 self._checkMyenergiServerURL(response)
                 if response.status_code == 200:
-                    return response.json()
+                    try:
+                        return response.json()
+                    except ValueError as err:
+                        raise MyenergiException("HUB_REPLY_NOT_JSON") from err
                 elif response.status_code == 401:
                     raise WrongCredentials()
                 # Make sure to query for ASN next request, might be a server problem
