@@ -194,3 +194,14 @@ async def test_libbi_charge_target_is_passed_as_a_number(libbi):
     await main(arguments("libbi", "chargetarget", arg=["10200"]))
 
     libbi.set_charge_target.assert_awaited_once_with(10200)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["zappi", "libbi"])
+async def test_show_of_one_device_reads_the_app_settings(command, libbi):
+    """`myenergi <device> -s <serial> show` reads the app settings, so the export margin is shown."""
+    libbi.refresh_extra = AsyncMock()
+
+    await main(arguments(command, "show"))
+
+    libbi.refresh_extra.assert_awaited_once()

@@ -97,7 +97,11 @@ async def main(args):
             else:
                 devices = [device_factory(conn, args.command, args.serial)]
                 await devices[0].refresh()
-                if args.command == ZAPPI and args.action == "show" and not args.json:
+                if (
+                    args.command in [ZAPPI, LIBBI]
+                    and args.action == "show"
+                    and not args.json
+                ):
                     await devices[0].refresh_extra()
             for device in devices:
                 if args.action == "show":
