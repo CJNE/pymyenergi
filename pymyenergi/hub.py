@@ -124,6 +124,17 @@ class Hub:
         url += quote_plus(str(hub_id))
         return await self._read(url) or []
 
+    async def price_intervals(self, hub_id, day):
+        """The half-hour prices of one day, also for a dynamic tariff.
+
+        `day` is a date or a "YYYY-MM-DD" string. The reply is passed on as it
+        is: energyPrices (validFrom, validTo, valueWithVAT, valueWithoutVAT)
+        and currency. The times carry no timezone.
+        """
+        url = "/api/EnergySetup/GetBestPriceIntervalsGraph?hubId="
+        url += quote_plus(str(hub_id)) + "&dateOfTariff=" + quote_plus(str(day))
+        return await self._read(url) or {}
+
     async def save_price_schedules(self, schedules):
         """Replace the whole stored price schedule and return the server's reply."""
         url = "/api/EnergySetup/SaveDualTariffEnergyPrices"

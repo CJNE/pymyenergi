@@ -201,6 +201,7 @@ For callers that handle the account themselves, these pass the app API's data th
 | `energy_providers(country_code)` | Suppliers and tariffs on offer |
 | `current_provider(hub_id)` | Supplier and tariff of a hub |
 | `price_schedules(hub_id)` | Stored price schedules |
+| `price_intervals(hub_id, day)` | Half-hour prices of a day, also for a dynamic tariff |
 | `save_price_schedules(schedules)` | Replace them; returns the server's reply |
 | `save_location(address, energy_setup)` | Save supplier and tariff; returns the server's reply |
 

@@ -1,5 +1,6 @@
 """Raw account API calls on the Hub: what is requested and what comes back."""
 
+from datetime import date
 from unittest.mock import AsyncMock
 
 import pytest
@@ -103,3 +104,24 @@ async def test_save_location_sends_address_and_energy_setup():
         data={"address": {"id": "a"}, "energySetup": {"id": "s"}},
         oauth=True,
     )
+
+
+@pytest.mark.parametrize("day", [date(2026, 12, 23), "2026-12-23"])
+async def test_price_intervals_reads_one_day_and_passes_it_on(day):
+    """The half-hour prices of a day come back as the server sent them."""
+    content = {"energyPrices": [{"valueWithVAT": 14.865}], "currency": "cent"}
+    connection = MockConnection({"content": content})
+
+    assert await Hub(connection).price_intervals(7, day) == content
+
+    connection.get.assert_awaited_once_with(
+        "/api/EnergySetup/GetBestPriceIntervalsGraph?hubId=7&dateOfTariff=2026-12-23",
+        oauth=True,
+    )
+
+
+async def test_price_intervals_without_content_is_empty():
+    """A day without prices answers with an empty dictionary."""
+    connection = MockConnection({"content": None})
+
+    assert await Hub(connection).price_intervals(7, "2026-12-24") == {}
