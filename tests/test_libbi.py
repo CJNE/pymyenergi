@@ -81,9 +81,11 @@ BAD_APP_REPLIES = [
     pytest.param({"status": -1}, TARGET, id="no-content"),
     pytest.param({"content": None}, TARGET, id="content-null"),
     pytest.param({"content": {}}, TARGET, id="no-serial"),
+    pytest.param({"content": {"24047164": "false"}}, TARGET, id="mode-text"),
     pytest.param(MODE, [], id="not-an-object"),
     pytest.param(MODE, {"content": {}}, id="no-target"),
     pytest.param(MODE, {"content": {"energyTarget": "5000"}}, id="target-text"),
+    pytest.param(MODE, {"content": {"energyTarget": True}}, id="target-bool"),
 ]
 
 

@@ -123,9 +123,13 @@ class Libbi(ExportMarginMixin, BaseDevice):
         url = "/api/AccountAccess/LibbiMode?serialNo=" + serial
         reply = await self._connection.get(url, oauth=True)
         try:
-            self._extra_data["charge_from_grid"] = reply["content"][serial]
+            enabled = reply["content"][serial]
         except (KeyError, TypeError) as err:
             raise unexpected_response(url, reply) from err
+        # The text "false" would read as enabled
+        if not isinstance(enabled, bool):
+            raise unexpected_response(url, reply)
+        self._extra_data["charge_from_grid"] = enabled
 
         # check the target for grid charging
         url = "/api/AccountAccess/" + serial + "/LibbiChargeSetup"
@@ -135,7 +139,10 @@ class Libbi(ExportMarginMixin, BaseDevice):
         except (KeyError, TypeError) as err:
             raise unexpected_response(url, reply) from err
         # charge_target divides it, so anything but a number would fail later
-        if target is not None and not isinstance(target, (int, float)):
+        # (a bool counts as an int in Python, so it is excluded by name)
+        if target is not None and (
+            isinstance(target, bool) or not isinstance(target, (int, float))
+        ):
             raise unexpected_response(url, reply)
         self._extra_data["charge_target"] = target
 
