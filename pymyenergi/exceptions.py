@@ -5,6 +5,7 @@ Python Package for controlling Porsche Connect API.
 """
 
 import logging
+import re
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,10 +47,16 @@ class MyenergiException(Exception):
         return self.message or super().__str__() or type(self).__name__
 
 
+def redact_query(url):
+    """The url without its query values (serials, hub and invitation ids), for logs."""
+    return re.sub(r"=[^&]*", "=***", url)
+
+
 def unexpected_response(url, body):
     """Exception for an HTTP 200 answer whose body has the wrong shape, e.g. an API error object."""
     # Never put the reply's values in the message: account replies can hold
     # private data, and messages end up in logs
+    url = redact_query(url)
     if not isinstance(body, dict):
         return MyenergiException(
             f"Unexpected response from {url}: got {type(body).__name__}"
