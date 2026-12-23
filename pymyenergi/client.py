@@ -53,7 +53,6 @@ class MyenergiClient:
         self._keys = None
         self._totals = {}
         self._history_totals = {}
-        self._update_available = False
         self._firmware_version = ""
 
     @property
@@ -124,19 +123,18 @@ class MyenergiClient:
                 zappi_or_eddi_or_libbi = device
             if device.kind == ZAPPI or device.kind == LIBBI:
                 zappi_or_eddi_or_libbi = device
-                if device.kind == ZAPPI or device.kind == LIBBI:
-                    if device.ct4.is_assigned:
-                        self._totals[device.ct4.name] = (
-                            self._totals.get(device.ct4.name, 0) + device.ct4.power
-                        )
-                    if device.ct5.is_assigned:
-                        self._totals[device.ct5.name] = (
-                            self._totals.get(device.ct5.name, 0) + device.ct5.power
-                        )
-                    if device.ct6.is_assigned:
-                        self._totals[device.ct6.name] = (
-                            self._totals.get(device.ct6.name, 0) + device.ct6.power
-                        )
+                if device.ct4.is_assigned:
+                    self._totals[device.ct4.name] = (
+                        self._totals.get(device.ct4.name, 0) + device.ct4.power
+                    )
+                if device.ct5.is_assigned:
+                    self._totals[device.ct5.name] = (
+                        self._totals.get(device.ct5.name, 0) + device.ct5.power
+                    )
+                if device.ct6.is_assigned:
+                    self._totals[device.ct6.name] = (
+                        self._totals.get(device.ct6.name, 0) + device.ct6.power
+                    )
 
         if zappi_or_eddi_or_libbi is not None:
             self._totals[FREQUENCY_GRID] = zappi_or_eddi_or_libbi.supply_frequency
@@ -239,9 +237,6 @@ class MyenergiClient:
             devices = grp[key]
             for device_data in devices:
                 serial = device_data.get("sno")
-                self._update_available = device_data.get(
-                    "newBootloaderAvailable", False
-                )
                 existing_device = self.devices.get(serial, None)
                 if existing_device is None:
                     existing_device = device_factory(

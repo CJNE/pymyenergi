@@ -1,4 +1,5 @@
 from unittest.mock import MagicMock
+from unittest.mock import patch
 
 import pytest
 
@@ -122,3 +123,23 @@ async def test_refresh_survives_a_failing_app_api(client_fetch_data_fixture):
     await client.refresh()
 
     assert len(client.devices) == 6
+
+
+async def test_totals_include_ct4_to_ct6():
+    """The extra CT clamps of a Zappi count towards the site totals."""
+    zappi = {
+        "sno": 1,
+        "ectt4": "AC Battery",
+        "ectp4": 100,
+        "ectt5": "AC Battery",
+        "ectp5": 20,
+        "ectt6": "AC Battery",
+        "ectp6": 3,
+    }
+    data = {"devices": [{"zappi": [zappi]}], "keys": {"site": []}}
+    client = MyenergiClient(conn)
+
+    with patch("pymyenergi.client.MyenergiClient.fetch_data", return_value=data):
+        await client.refresh()
+
+    assert client.power_battery == 123
