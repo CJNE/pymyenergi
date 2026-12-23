@@ -550,3 +550,23 @@ async def test_set_tariff_rejects_a_whole_number_too_big_for_a_float():
 
     assert await hub.set_tariff(json.dumps(tariff)) is False
     conn.post.assert_not_awaited()
+
+
+@pytest.mark.parametrize("price", [float("nan"), float("inf"), 10**1000])
+async def test_refresh_tariff_ignores_a_block_with_a_price_that_is_not_finite(price):
+    """A stored block with such a price is dropped, like any unusable block."""
+    good = {
+        "energySetupId": "abc",
+        "days": [1],
+        "tariffs": [{"fromMinutes": 0, "toMinutes": 1440, "price": 15}],
+    }
+    bad = {
+        "energySetupId": "abc",
+        "days": [2],
+        "tariffs": [{"fromMinutes": 0, "toMinutes": 1440, "price": price}],
+    }
+    hub = Hub(ReadConnection(tariffs=[good, bad]))
+
+    await hub.refresh_tariff()
+
+    assert [block["days"] for block in hub.energy_setup] == [[1]]
