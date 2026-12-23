@@ -50,9 +50,11 @@ def test_unknown_sta_is_warned_when_app_status_falls_back_to_it(caplog):
     """zsh 6 reads sta: an unknown one is reported, once, under sta and not zsh."""
     zappi = Zappi(None, 1, {"zsh": 6, "sta": 99})
     assert zappi.app_status == "Waiting for EV"
-    assert zappi.status is None
     [message] = warnings(caplog)
     assert "sta=99" in message
+    # status reads the same value: no second warning
+    assert zappi.status is None
+    assert len(warnings(caplog)) == 1
 
 
 @pytest.mark.parametrize("data", [{"sta": 3}, {}, {"sta": 1, "lck": 1}])
