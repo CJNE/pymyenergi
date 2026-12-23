@@ -520,3 +520,53 @@ async def test_set_tariff_refuses_true_and_false_as_numbers(block):
 
     assert await hub.set_tariff(json.dumps([block])) is False
     conn.post.assert_not_awaited()
+
+
+@pytest.mark.parametrize("price", ["NaN", "Infinity", "-Infinity"])
+@pytest.mark.parametrize(
+    "block",
+    [
+        '{"default_price": PRICE, "days": [0,1,2,3,4,5,6], "bands": []}',
+        '{"default_price": 1, "days": [0,1,2,3,4,5,6],'
+        ' "bands": [{"from": 0, "to": 30, "price": PRICE}]}',
+    ],
+)
+async def test_set_tariff_rejects_a_price_that_is_not_finite(block, price):
+    """Python reads NaN and Infinity from JSON, but they are not prices."""
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
+
+    assert await hub.set_tariff(f"[{block.replace('PRICE', price)}]") is False
+    conn.post.assert_not_awaited()
+
+
+async def test_set_tariff_rejects_a_whole_number_too_big_for_a_float():
+    """A huge whole number is refused like infinity, without crashing the check."""
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
+    tariff = [{"default_price": 10**1000, "days": [0, 1, 2, 3, 4, 5, 6], "bands": []}]
+
+    assert await hub.set_tariff(json.dumps(tariff)) is False
+    conn.post.assert_not_awaited()
+
+
+@pytest.mark.parametrize("price", [float("nan"), float("inf"), 10**1000])
+async def test_refresh_tariff_ignores_a_block_with_a_price_that_is_not_finite(price):
+    """A stored block with such a price is dropped, like any unusable block."""
+    good = {
+        "energySetupId": "abc",
+        "days": [1],
+        "tariffs": [{"fromMinutes": 0, "toMinutes": 1440, "price": 15}],
+    }
+    bad = {
+        "energySetupId": "abc",
+        "days": [2],
+        "tariffs": [{"fromMinutes": 0, "toMinutes": 1440, "price": price}],
+    }
+    hub = Hub(ReadConnection(tariffs=[good, bad]))
+
+    await hub.refresh_tariff()
+
+    assert [block["days"] for block in hub.energy_setup] == [[1]]
