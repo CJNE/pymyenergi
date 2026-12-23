@@ -9,7 +9,6 @@ import asyncio
 import json
 import re
 import threading
-import time
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
@@ -835,13 +834,17 @@ def overlapping_calls():
     """A fake slow AWS call that records how many threads are inside it at once."""
     seen = {"now": 0, "most": 0, "calls": 0}
     guard = threading.Lock()
+    overlapped = threading.Event()
 
     def call(*args, **kwargs):
         with guard:
             seen["calls"] += 1
             seen["now"] += 1
             seen["most"] = max(seen["most"], seen["now"])
-        time.sleep(0.05)
+            if seen["now"] > 1:
+                overlapped.set()
+        # Hold the call open until a second one gets in; with a lock none does
+        overlapped.wait(timeout=1)
         with guard:
             seen["now"] -= 1
 
