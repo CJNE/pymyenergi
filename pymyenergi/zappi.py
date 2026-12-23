@@ -1,6 +1,7 @@
 import logging
 
 from pymyenergi.connection import Connection
+from pymyenergi.exceptions import MyenergiException
 
 from . import ZAPPI
 from .base_device import BaseDevice
@@ -368,22 +369,31 @@ class Zappi(ExportMarginMixin, BaseDevice):
         ret = ret + self._show_export_margin()
         return ret
 
+    async def _send_mode_command(self, values):
+        """Send a mode or boost command; raise if the hub refuses it."""
+        reply = await self._connection.get(
+            f"/cgi-zappi-mode-Z{self._serialno}-{values}"
+        )
+        status = reply.get("status", 0) if isinstance(reply, dict) else 0
+        _LOGGER.debug("Zappi mode command reply status: %s", status)
+        # A refusal is HTTP 200 with a status other than 0
+        if str(status) != "0":
+            raise MyenergiException(f"COMMAND_REFUSED_{status}")
+
     async def stop_charge(self):
         """Stop charge"""
-        await self._connection.get(f"/cgi-zappi-mode-Z{self._serialno}-4-0-0-0000")
+        await self._send_mode_command("4-0-0-0000")
         return True
 
     async def stop_boost(self):
         """Stop charge"""
-        await self._connection.get(f"/cgi-zappi-mode-Z{self._serialno}-0-2-0-0000")
+        await self._send_mode_command("0-2-0-0000")
         return True
 
     async def set_charge_mode(self, mode):
         """Set charge mode, one of Fast, Eco, Eco+ or Stopped"""
         mode_int = CHARGE_MODES.index(mode.capitalize())
-        await self._connection.get(
-            f"/cgi-zappi-mode-Z{self._serialno}-{mode_int}-0-0-0000"
-        )
+        await self._send_mode_command(f"{mode_int}-0-0-0000")
         # Set local data if successful
         self._data["zmo"] = mode_int
         return True
@@ -413,9 +423,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
         """Start boost"""
         if self.charge_mode not in ["Eco", "Eco+"]:
             return False
-        await self._connection.get(
-            f"/cgi-zappi-mode-Z{self._serialno}-0-10-{int(amount)}-0000"
-        )
+        await self._send_mode_command(f"0-10-{int(amount)}-0000")
         return True
 
     async def set_priority(self, priority):
@@ -429,9 +437,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
     async def start_smart_boost(self, amount, complete_by):
         """Start smart boost"""
         time = complete_by.replace(":", "")
-        await self._connection.get(
-            f"/cgi-zappi-mode-Z{self._serialno}-0-11-{int(amount)}-{time}"
-        )
+        await self._send_mode_command(f"0-11-{int(amount)}-{time}")
         return True
 
     async def unlock(self):
