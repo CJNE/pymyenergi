@@ -48,9 +48,9 @@ ZSH_STATUS = {
     18: "EV vent",
     19: "Restarting",
     21: "Wrong cable",
-    22: "Charging error",
+    22: "Charging error (pilot signal)",
     23: "Lock fault",
-    24: "Charging error",
+    24: "Charging error (output)",
     25: "PE fault",
     26: "Communications error",
     27: "Self test failed",
@@ -75,7 +75,7 @@ ZSH_STATUS = {
     61: "Session stopped",
 }
 # `zsh` codes that mean something is wrong
-ZSH_FAULTS = {*range(21, 35), 57, 58}
+ZSH_FAULTS = {*range(21, 35), 50, 57, 58}
 # The app's text by `sta`, used for zsh 6 when a charge is allowed
 ZSH_6_STATUS = {
     1: "Waiting for surplus",

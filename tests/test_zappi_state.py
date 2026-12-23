@@ -14,8 +14,8 @@ def zappi(data):
 
 
 def test_every_fault_code_has_a_text():
-    """zsh 21 to 34, 57 and 58 are the faults, and each has a text."""
-    assert ZSH_FAULTS == {*range(21, 35), 57, 58}
+    """zsh 21 to 34, 50, 57 and 58 are the faults, and each has a text."""
+    assert ZSH_FAULTS == {*range(21, 35), 50, 57, 58}
     assert ZSH_FAULTS <= ZSH_STATUS.keys()
 
 
@@ -23,8 +23,11 @@ def test_every_fault_code_has_a_text():
     "zsh,expected",
     [
         (21, "Wrong cable"),
+        (22, "Charging error (pilot signal)"),
+        (24, "Charging error (output)"),
         (29, "RCD tripped"),
         (34, "Wrong hardware detected"),
+        (50, "Charging blocked"),
         (57, "Master lost"),
         (58, "Grid CT lost"),
     ],
