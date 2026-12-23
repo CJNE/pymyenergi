@@ -2,6 +2,7 @@ import logging
 
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
+from pymyenergi.exceptions import unexpected_response
 
 from . import LIBBI
 from .base_device import BaseDevice
@@ -118,20 +119,25 @@ class Libbi(ExportMarginMixin, BaseDevice):
     async def _refresh_app_settings(self):
         """Read charge from grid and the charge target from the app API."""
         # check if charge from grid is enabled
-        chargeFromGrid = await self._connection.get(
-            "/api/AccountAccess/LibbiMode?serialNo=" + str(self.serial_number),
-            oauth=True,
-        )
-        self._extra_data["charge_from_grid"] = chargeFromGrid["content"][
-            str(self.serial_number)
-        ]
+        serial = str(self.serial_number)
+        url = "/api/AccountAccess/LibbiMode?serialNo=" + serial
+        reply = await self._connection.get(url, oauth=True)
+        try:
+            self._extra_data["charge_from_grid"] = reply["content"][serial]
+        except (KeyError, TypeError) as err:
+            raise unexpected_response(url, reply) from err
 
         # check the target for grid charging
-        chargeTarget = await self._connection.get(
-            "/api/AccountAccess/" + str(self.serial_number) + "/LibbiChargeSetup",
-            oauth=True,
-        )
-        self._extra_data["charge_target"] = chargeTarget["content"]["energyTarget"]
+        url = "/api/AccountAccess/" + serial + "/LibbiChargeSetup"
+        reply = await self._connection.get(url, oauth=True)
+        try:
+            target = reply["content"]["energyTarget"]
+        except (KeyError, TypeError) as err:
+            raise unexpected_response(url, reply) from err
+        # charge_target divides it, so anything but a number would fail later
+        if target is not None and not isinstance(target, (int, float)):
+            raise unexpected_response(url, reply)
+        self._extra_data["charge_target"] = target
 
     @property
     def kind(self):

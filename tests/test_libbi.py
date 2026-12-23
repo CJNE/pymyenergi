@@ -73,3 +73,30 @@ async def test_refused_app_login_does_not_stop_a_refresh(caplog):
     assert libbi.charge_target is None
     assert libbi.charge_from_grid is None
     assert "Could not fetch the libbi app settings" in caplog.text
+
+
+MODE = {"content": {"24047164": True}}
+TARGET = {"content": {"energyTarget": 5000}}
+BAD_APP_REPLIES = [
+    pytest.param({"status": -1}, TARGET, id="no-content"),
+    pytest.param({"content": None}, TARGET, id="content-null"),
+    pytest.param({"content": {}}, TARGET, id="no-serial"),
+    pytest.param(MODE, [], id="not-an-object"),
+    pytest.param(MODE, {"content": {}}, id="no-target"),
+    pytest.param(MODE, {"content": {"energyTarget": "5000"}}, id="target-text"),
+]
+
+
+@pytest.mark.parametrize(("mode", "target"), BAD_APP_REPLIES)
+async def test_malformed_app_reply_keeps_the_last_values(mode, target, caplog):
+    """A wrong-shaped app reply does not stop the refresh: it warns and keeps what was read before."""
+    conn = ReadConnection(hub_id="hub1")
+    libbi = Libbi(conn, 24047164, {"sno": 24047164})
+    await libbi.refresh_extra()
+    conn.get = AsyncMock(side_effect=[mode, target])
+
+    await libbi.refresh_extra()
+
+    assert libbi.charge_from_grid is True
+    assert libbi.charge_target == 5.0
+    assert "Could not fetch the libbi app settings" in caplog.text
