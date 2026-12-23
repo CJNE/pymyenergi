@@ -61,7 +61,14 @@ def test_exception_messages_are_never_empty():
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "keys",
-    [{}, {"H1234": []}, {"H1234": ["siteName"]}, {"H1234": [{"key": "siteName"}]}],
+    [
+        {},
+        {"H1234": []},
+        {"H1234": ["Z12345678"]},
+        {"H1234": [{"key": "Z12345678"}]},
+        {"H1234": [{"key": "Z12345678", "val": ""}]},
+        {"H1234": [{"key": "Z12345678", "val": None}]},
+    ],
 )
 async def test_unusable_name_keys_give_the_default_name(keys):
     """An empty or incomplete name reply falls back to the default name."""

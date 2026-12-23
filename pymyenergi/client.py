@@ -217,7 +217,7 @@ class MyenergiClient:
         keys = next(iter(self._keys.values()), [])
         for item in keys:
             if isinstance(item, dict) and item.get("key") == key:
-                return item.get("val", default_value)
+                return item.get("val") or default_value
         return default_value
 
     async def refresh(self):
