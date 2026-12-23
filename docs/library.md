@@ -192,6 +192,18 @@ print(await client.hub.get_tariff())
 | `set_tariff(json_text)` | Replace the whole tariff. Returns `False` if the text is not valid or there is no tariff yet |
 | `show_tariff()` | Provider and tariff as readable text |
 
+For callers that handle the account themselves, these pass the app API's data through unchanged. They need the app login:
+
+| Method | What it does |
+| --- | --- |
+| `account_hubs()` | The account's hubs. Holds `hubPassword`: never log it |
+| `locations()` | Locations with address and energy setup |
+| `energy_providers(country_code)` | Suppliers and tariffs on offer |
+| `current_provider(hub_id)` | Supplier and tariff of a hub |
+| `price_schedules(hub_id)` | Stored price schedules |
+| `save_price_schedules(schedules)` | Replace them; returns the server's reply |
+| `save_location(address, energy_setup)` | Save supplier and tariff; returns the server's reply |
+
 With several hubs on one account, the first one is used. You can also make `Hub(conn)` yourself.
 
 ## Return values
