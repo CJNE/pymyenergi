@@ -205,7 +205,7 @@ The newer backend of the myenergi app, a [tRPC](https://trpc.io) API. It uses th
 
 | Request | Used for |
 | --- | --- |
-| `GET /device.userDeviceSettings.getSettings?input={"deviceSerialNo":"<serial>"}` | Read the Zappi or Libbi settings, including `config.exportMargin` |
+| `GET /device.userDeviceSettings.getSettings?input={"deviceSerialNo":"<serial>"}` | Read a device's settings (`app_settings()`); for the Zappi and Libbi they include `config.exportMargin` |
 | `POST /device.userDeviceSettings.setSettings` | Set the export margin in W |
 
 The body of the second request, and its reply:
