@@ -46,6 +46,22 @@ def test_unknown_value_is_warned_once(caplog, device_class, key, value, read, re
     assert device.kind in message
 
 
+def test_unknown_sta_is_warned_when_app_status_falls_back_to_it(caplog):
+    """zsh 6 reads sta: an unknown one is reported, once, under sta and not zsh."""
+    zappi = Zappi(None, 1, {"zsh": 6, "sta": 99})
+    assert zappi.app_status == "Waiting for EV"
+    assert zappi.status is None
+    [message] = warnings(caplog)
+    assert "sta=99" in message
+
+
+@pytest.mark.parametrize("data", [{"sta": 3}, {}, {"sta": 1, "lck": 1}])
+def test_zsh_6_is_not_warned(caplog, data):
+    """zsh 6 is a known code, whichever way it reads."""
+    Zappi(None, 1, {"zsh": 6, **data}).app_status  # noqa: B018
+    assert warnings(caplog) == []
+
+
 def test_a_new_unknown_value_is_warned_again(caplog):
     """A second, different unknown value is news too."""
     zappi = Zappi(None, 1, {"sta": 98})
