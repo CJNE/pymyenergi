@@ -104,6 +104,11 @@ class Hub:
         content = await self._read("/api/AccountAccess/Hubs")
         return (content or {}).get("hubs") or []
 
+    async def hubs_and_devices(self):
+        """The account's hubs with their devices, as the app lists them."""
+        content = await self._read("/api/Product/UserHubsAndDevices")
+        return (content or {}).get("hubs") or []
+
     async def locations(self):
         """The account's locations, each with address and energySetup."""
         return await self._read("/api/Location") or []

@@ -148,7 +148,7 @@ Replies are wrapped in `{"content": ...}`.
 | Request | Used for | Checked |
 | --- | --- | --- |
 | `GET /api/Location` | Locations with address and `energySetup`; find a guest invitation | Yes |
-| `GET /api/Product/UserHubsAndDevices` | Find the hub id | Yes |
+| `GET /api/Product/UserHubsAndDevices` | Find the hub id; `hubs_and_devices()` returns the hubs with their devices | Yes |
 | `GET /api/AccountAccess/Hubs` | Hubs, their shares and devices | Yes |
 | `GET /api/AccountAccess/Hubs/EnergyProvider?hubId=<id>` | Energy provider and tariff name | Yes |
 | `GET /api/EnergySetup/GetDualTariffEnergyPrices?hubId=<id>` | Tariff prices; empty when none are stored, as for a dynamic tariff | Yes |
