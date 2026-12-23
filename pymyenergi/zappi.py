@@ -74,6 +74,8 @@ ZSH_STATUS = {
     60: "Waiting for schedule",
     61: "Session stopped",
 }
+# `zsh` codes that mean something is wrong
+ZSH_FAULTS = {*range(21, 35), 57, 58}
 # The app's text by `sta`, used for zsh 6 when a charge is allowed
 ZSH_6_STATUS = {
     1: "Waiting for surplus",
@@ -211,6 +213,26 @@ class Zappi(ExportMarginMixin, BaseDevice):
                 return "Locked"
             return self._name_of("sta", ZSH_6_STATUS) or "Waiting for EV"
         return self._name_of("zsh", ZSH_STATUS)
+
+    @property
+    def fault(self):
+        """Text of the current fault, None when there is no fault"""
+        zsh = self._data.get("zsh")
+        return ZSH_STATUS[zsh] if zsh in ZSH_FAULTS else None
+
+    @property
+    def plugged_in(self):
+        """Is a vehicle plugged in, None when the Zappi does not say (fault)"""
+        pst = self._data.get("pst")
+        if pst == "A":
+            return False
+        return True if pst in ("B1", "B2", "C1", "C2") else None
+
+    @property
+    def is_charging(self):
+        """Is the vehicle charging, in any charge mode or boost"""
+        pst = self._data.get("pst")
+        return None if pst is None else pst == "C2"
 
     @property
     def plug_status(self):
