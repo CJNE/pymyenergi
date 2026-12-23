@@ -169,15 +169,20 @@ class BaseDevice(ABC):
         if raw_response:
             return data
 
-        for row in data:
-            for key in energy_wh:
-                if key in ["ct1", "ct2", "ct3", "ct4", "ct5", "ct6"]:
-                    watt_hours = (
-                        row.get(f"pe{key}", 0) / 3600 - row.get(f"ne{key}", 0) / 3600
-                    )
-                else:
-                    watt_hours = row.get(key, 0) / 3600
-                energy_wh[key] = energy_wh[key] + watt_hours
+        try:
+            for row in data:
+                for key in energy_wh:
+                    if key in ["ct1", "ct2", "ct3", "ct4", "ct5", "ct6"]:
+                        watt_hours = (
+                            row.get(f"pe{key}", 0) / 3600
+                            - row.get(f"ne{key}", 0) / 3600
+                        )
+                    else:
+                        watt_hours = row.get(key, 0) / 3600
+                    energy_wh[key] = energy_wh[key] + watt_hours
+        except (AttributeError, TypeError) as err:
+            # A row that is not an object, or a value that is not a number
+            raise unexpected_response(url, response) from err
 
         device_boosted = round(
             (energy_wh["h1b"] + energy_wh["h2b"] + energy_wh["h3b"]) / 1000, 2

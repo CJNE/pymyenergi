@@ -214,8 +214,11 @@ class MyenergiClient:
 
     def find_device_name(self, key, default_value):
         """Find device or site name"""
-        keys = list(self._keys.values())[0]
-        return next((item["val"] for item in keys if item["key"] == key), default_value)
+        keys = next(iter(self._keys.values()), [])
+        for item in keys:
+            if isinstance(item, dict) and item.get("key") == key:
+                return item.get("val", default_value)
+        return default_value
 
     async def refresh(self):
         """Refresh device data"""
