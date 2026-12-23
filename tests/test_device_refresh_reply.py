@@ -41,3 +41,14 @@ async def test_refresh_of_one_device_reads_a_good_reply():
     zappi = Zappi(ReplyConnection({"zappi": [{"sno": 1, "sta": 3}]}), 1)
 
     assert await zappi.fetch_data() == {"sno": 1, "sta": 3}
+
+
+async def test_vhub_flag_follows_new_data():
+    """The vHub flag is read again when the device data is replaced."""
+    zappi = Zappi(None, 1, {"sno": 1, "isVHubEnabled": False})
+
+    zappi.data = {"sno": 1, "isVHubEnabled": True}
+    assert zappi.is_vhub_enabled is True
+
+    zappi.data = {"sno": 1}
+    assert zappi.is_vhub_enabled is False

@@ -270,6 +270,7 @@ class BaseDevice(ABC):
     def data(self, value):
         """Set all device data"""
         self._data = value
+        self.is_vhub_enabled = value.get("isVHubEnabled", False)
         self.refresh_ct_groups()
 
     async def refresh_history_data(self, from_date, how_long, resolution):
