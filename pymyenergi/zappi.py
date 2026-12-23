@@ -31,7 +31,7 @@ SMARTREGS_CHARGE_DELAY_STATES = {
     56: "Smart Charge Delay",
 }
 # `zsh` codes, named after the status texts of the myenergi app (3.18.1)
-APP_STATES = {
+ZSH_STATUS = {
     1: "EV disconnected",
     2: "EV disconnected",
     4: "Waiting for surplus",
@@ -75,7 +75,7 @@ APP_STATES = {
     61: "Session stopped",
 }
 # The app's text by `sta`, used for zsh 6 when a charge is allowed
-APP_STATES_BY_STA = {
+ZSH_6_STATUS = {
     1: "Waiting for surplus",
     2: "Waiting for surplus",
     3: "Charging",
@@ -209,8 +209,8 @@ class Zappi(ExportMarginMixin, BaseDevice):
         if zsh == 6:
             if self.locked and not self.charge_session_allowed:
                 return "Locked"
-            return self._name_of("sta", APP_STATES_BY_STA) or "Waiting for EV"
-        return self._name_of("zsh", APP_STATES)
+            return self._name_of("sta", ZSH_6_STATUS) or "Waiting for EV"
+        return self._name_of("zsh", ZSH_STATUS)
 
     @property
     def plug_status(self):
