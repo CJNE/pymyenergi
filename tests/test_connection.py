@@ -900,3 +900,24 @@ async def test_debug_log_hides_query_values(app_connection, httpx_mock, caplog):
     assert "LibbiMode?serialNo=***&invitationId=***" in ours
     assert "secret-invite" not in ours
     assert "123" not in ours
+
+
+ODD_DISCOVERY_REPLIES = [
+    pytest.param({}, id="no-content"),
+    pytest.param({"content": None}, id="content-null"),
+    pytest.param({"content": []}, id="empty-list"),
+    pytest.param({"content": [{}]}, id="no-fields"),
+    pytest.param({"status": False, "content": {"hubs": []}}, id="no-hubs"),
+]
+
+
+@pytest.mark.parametrize("method", ["discoverLocations", "discoverHubs"])
+@pytest.mark.parametrize("reply", ODD_DISCOVERY_REPLIES)
+async def test_odd_discovery_reply_is_a_myenergi_error(
+    app_connection, httpx_mock, method, reply
+):
+    """A reply without the expected location or hub is a library error, not a KeyError."""
+    httpx_mock.add_response(json=reply)
+
+    with pytest.raises(MyenergiException, match="Unexpected response"):
+        await getattr(app_connection, method)()

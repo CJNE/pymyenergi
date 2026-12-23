@@ -22,6 +22,7 @@ from .exceptions import TimeoutException
 from .exceptions import WrongAppCredentials
 from .exceptions import WrongCredentials
 from .exceptions import redact_query
+from .exceptions import unexpected_response
 
 _LOGGER = logging.getLogger(__name__)
 _USER_POOL_ID = "eu-west-2_E57cCJB20"
@@ -144,18 +145,25 @@ class Connection:
 
     async def discoverLocations(self):
         if self.app_email and self.app_password:
-            locs = await self.get("/api/Location", oauth=True)
+            url = "/api/Location"
+            locs = await self.get(url, oauth=True)
             # check if guest location - use the first location by default
-            if locs["content"][0]["isGuestLocation"]:
-                self.invitation_id = locs["content"][0]["invitationData"][
-                    "invitationId"
-                ]
+            try:
+                location = locs["content"][0]
+                if location["isGuestLocation"]:
+                    self.invitation_id = location["invitationData"]["invitationId"]
+            except (KeyError, IndexError, TypeError) as err:
+                raise unexpected_response(url, locs) from err
 
     async def discoverHubs(self):
         """Remember the id of the first hub of the account (needed for tariffs)."""
         if self.app_email and self.app_password:
-            hubs = await self.get("/api/Product/UserHubsAndDevices", oauth=True)
-            self.hub_id = hubs["content"]["hubs"][0]["hub"]["id"]
+            url = "/api/Product/UserHubsAndDevices"
+            hubs = await self.get(url, oauth=True)
+            try:
+                self.hub_id = hubs["content"]["hubs"][0]["hub"]["id"]
+            except (KeyError, IndexError, TypeError) as err:
+                raise unexpected_response(url, hubs) from err
 
     def checkAndUpdateToken(self, force=False):
         """Renew the app access token if it expired (or always, with force).
