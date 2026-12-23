@@ -9,6 +9,26 @@ pymyenergi is an async library built on [httpx](https://www.python-httpx.org). I
 | `Zappi`, `Eddi`, `Harvi`, `Libbi` | `pymyenergi.zappi` and so on | One device each |
 | `Hub` | `pymyenergi.hub` | Energy provider and tariff of the hub, as `client.hub` |
 
+## How the classes fit together
+
+```mermaid
+classDiagram
+    MyenergiClient --> Connection : uses
+    MyenergiClient --> Hub : hub
+    MyenergiClient --> BaseDevice : devices
+    Hub --> Connection : uses
+    BaseDevice --> Connection : uses
+    BaseDevice ..> CT : creates readings
+    BaseDevice <|-- Zappi
+    BaseDevice <|-- Eddi
+    BaseDevice <|-- Harvi
+    BaseDevice <|-- Libbi
+    ExportMarginMixin <|-- Zappi
+    ExportMarginMixin <|-- Libbi
+```
+
+`MyenergiClient` creates its `Hub` and discovers devices using the shared `Connection`. The device classes share refresh and history methods through `BaseDevice`; Zappi and Libbi also share export-margin methods through `ExportMarginMixin`. A CT property creates a reading from the device's current data.
+
 ## Connection
 
 ```python
@@ -43,11 +63,69 @@ await conn.discoverLocations()  # needed for guest accounts
 await conn.discoverHubs()  # needed for the tariff
 ```
 
-With `lazy_app_login=True` creating the connection does not block, and a failing app login only affects app requests. A Libbi then reports its app settings as `None`.
+With `lazy_app_login=True` creating the connection does not block, and a failing app login only affects app requests. A Libbi then reports its app settings as `None` until they can be read.
 
-After that, app requests renew the login token when needed. The library does not store tokens or credentials.
+After that, app requests renew the login token when needed. The connection keeps credentials and tokens in memory; the library does not save them to disk.
 
 `get`, `post`, `put` and `delete` send a request to the hub API, or to the account API with `oauth=True`. `trpc_get` and `trpc_post` use the app API. See [Backend APIs](api.md).
+
+### Hub authentication and server discovery
+
+The hub serial and API key use HTTP Digest authentication. This diagram shows a successful request when the active server is not yet known:
+
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant Connection
+    participant Director as myenergi director
+    participant Server as Active hub server
+    Caller->>Connection: get hub data
+    Connection->>Director: GET /cgi-jstatus-E (Digest)
+    Director-->>Connection: active server in X_MYENERGI-asn
+    Note over Connection: Validate and remember the server
+    Connection->>Server: request data (Digest)
+    Server-->>Connection: JSON response and active server header
+    Connection-->>Caller: decoded response
+```
+
+Later hub requests use the remembered server. After a timeout, connection failure or server error, the next request asks the director again. A hub login refusal raises `WrongCredentials`.
+
+### App authentication and token renewal
+
+The optional app login is separate from the hub login. It uses AWS Cognito to obtain a token for the account and app APIs:
+
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant Connection
+    participant Cognito as AWS Cognito
+    participant API as Account or app API
+    alt Default app login
+        Caller->>Connection: create with app credentials
+        Connection->>Cognito: authenticate (blocking)
+        Cognito-->>Connection: tokens
+        Caller->>Connection: app request
+    else Lazy app login
+        Caller->>Connection: create with lazy_app_login
+        Caller->>Connection: first app request
+        Connection->>Cognito: authenticate in worker thread
+        Cognito-->>Connection: tokens
+    end
+    Note over Connection: Check or renew the token before app requests
+    Connection->>API: request with access token
+    alt API returns 401
+        API-->>Connection: 401
+        Connection->>Cognito: force token renewal in worker thread
+        Cognito-->>Connection: renewed token
+        Connection->>API: repeat request with renewed token
+        API-->>Connection: response (second 401 raises WrongAppCredentials)
+    else API returns success
+        API-->>Connection: JSON response
+    end
+    Connection-->>Caller: decoded response
+```
+
+The default login takes place during construction; use a worker thread as shown above. The lazy login and token checks performed for app requests run in a worker thread. These flows are independent: hub access does not require the app login. For retries and errors, see [Backend APIs](api.md#timeouts-retries-and-errors).
 
 ## MyenergiClient
 
@@ -66,6 +144,37 @@ print(client.power_grid, client.energy_imported)
 | `get_devices(kind="all", refresh=True)` | Refresh, then return the devices. `refresh=False` uses the last data |
 | `get_devices_sync(kind="all")` | Return the devices of the last refresh |
 | `get_power_totals()` | Return all site totals as a dictionary |
+
+### Refreshing a site
+
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant Client as MyenergiClient
+    participant Connection
+    participant HubAPI as Hub API
+    participant Device as Zappi or Libbi
+    Caller->>Client: refresh()
+    opt Names not yet cached
+        Client->>Connection: get device and site names
+        Connection->>HubAPI: GET /cgi-get-app-key-
+        HubAPI-->>Connection: names
+        Connection-->>Client: names
+    end
+    Client->>Connection: get device status
+    Connection->>HubAPI: GET /cgi-jstatus-*
+    HubAPI-->>Connection: device data
+    Connection-->>Client: device data
+    Note over Client: Create or update retained device objects
+    loop Each Zappi and Libbi
+        Client->>Device: refresh_extra() for each Zappi and Libbi
+        Note over Device: If app credentials are supplied, read settings through Connection
+    end
+    Note over Client: Calculate current site totals
+    Client-->>Caller: refresh complete
+```
+
+History is a separate operation: `refresh_history()` reads each Zappi, Eddi and Libbi in turn, skips Harvi and then calculates the history totals.
 
 A device that is missing from a reply is kept, with its last values, and updated again when it returns. This is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
 
@@ -243,13 +352,10 @@ except MyenergiException as err:
 | `APP_LOGIN_REFUSED`, `APP_LOGIN_ERROR: ...` | Renewing the app login failed |
 | `APP_REPLY_NOT_JSON`, `APP_REPLY_UNEXPECTED`, `Unexpected response from ...` | The API answered something else than expected |
 
-Two cases do not use these classes yet:
-
-- A wrong app email or password when creating the `Connection` raises `botocore.exceptions.ClientError`.
-- A hub reply that is not JSON raises `ValueError`.
+An app login refusal during construction raises `WrongAppCredentials`. A hub reply that is not JSON raises `MyenergiException` with `HUB_REPLY_NOT_JSON`.
 
 The export margin of a Zappi or Libbi is optional: if reading it fails, even because the app login is refused, `refresh()` logs a warning and keeps the last value.
 
 ## Logging
 
-The library logs to the `pymyenergi` logger. Debug logging contains serial numbers, so check it before sharing.
+The library logs to the `pymyenergi` logger. Debug logging can contain serial numbers and guest invitation IDs, so remove private information before sharing it.
