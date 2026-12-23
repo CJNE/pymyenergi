@@ -93,15 +93,6 @@ class Hub:
     # The methods below pass the app API's data through as it is, for callers
     # that handle the account and its tariffs themselves.
 
-    def _owner_invitation(self, url):
-        """The app adds a bare invitationId to these calls for an own location.
-
-        For a guest location the connection adds invitationId=<id> itself.
-        """
-        if self._connection.invitation_id:
-            return url
-        return url + ("&" if "?" in url else "?") + "invitationId"
-
     async def _read(self, url):
         reply = await self._connection.get(url, oauth=True)
         return _content(reply, url)
@@ -128,17 +119,17 @@ class Hub:
     async def price_schedules(self, hub_id):
         """The stored half-hourly price schedules; empty when none is set."""
         url = "/api/EnergySetup/GetDualTariffEnergyPrices?hubId="
-        url = self._owner_invitation(url + quote_plus(str(hub_id)))
+        url += quote_plus(str(hub_id))
         return await self._read(url) or []
 
     async def save_price_schedules(self, schedules):
         """Replace the whole stored price schedule and return the server's reply."""
-        url = self._owner_invitation("/api/EnergySetup/SaveDualTariffEnergyPrices")
+        url = "/api/EnergySetup/SaveDualTariffEnergyPrices"
         return await self._connection.post(url, data=schedules, oauth=True)
 
     async def save_location(self, address, energy_setup):
         """Save supplier and tariff of a location and return the server's reply."""
-        url = self._owner_invitation("/api/Location")
+        url = "/api/Location"
         body = {"address": address, "energySetup": energy_setup}
         return await self._connection.put(url, data=body, oauth=True)
 

@@ -46,7 +46,7 @@ class MockConnection:
         (
             "price_schedules",
             (7,),
-            "/api/EnergySetup/GetDualTariffEnergyPrices?hubId=7&invitationId",
+            "/api/EnergySetup/GetDualTariffEnergyPrices?hubId=7",
             None,
             [],
         ),
@@ -86,7 +86,7 @@ async def test_save_price_schedules_sends_them_unchanged():
 
     assert await Hub(connection).save_price_schedules(schedules) == {"status": True}
     connection.post.assert_awaited_once_with(
-        "/api/EnergySetup/SaveDualTariffEnergyPrices?invitationId",
+        "/api/EnergySetup/SaveDualTariffEnergyPrices",
         data=schedules,
         oauth=True,
     )
@@ -99,7 +99,7 @@ async def test_save_location_sends_address_and_energy_setup():
     await Hub(connection).save_location({"id": "a"}, {"id": "s"})
 
     connection.put.assert_awaited_once_with(
-        "/api/Location?invitationId",
+        "/api/Location",
         data={"address": {"id": "a"}, "energySetup": {"id": "s"}},
         oauth=True,
     )
