@@ -53,10 +53,12 @@ def test_fault_is_none_without_a_fault(data):
         ("C2", True, True),
         ("F", None, False),
         (None, None, None),
+        ("X", None, None),
+        ("U", None, None),
     ],
 )
 def test_plug_state(pst, plugged_in, is_charging):
-    """Only C2 is charging; a fault does not tell whether a car is plugged in."""
+    """Only C2 is charging; an unknown code is not read as "not charging"."""
     device = zappi({} if pst is None else {"pst": pst})
     assert device.plugged_in is plugged_in
     assert device.is_charging is is_charging
