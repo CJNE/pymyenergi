@@ -104,6 +104,7 @@ await zappi.refresh()
 | `refresh()` | Read this device again |
 | `refresh_history_data(from_date, how_long, resolution)` | Store energy in `history_data` |
 | `energy_today()` | Return today's energy in kWh, from midnight UTC |
+| `app_settings()` | The device's settings as the app reads them. Needs the app login. May hold PIN codes: never log it |
 | `history_energy_hours(date_from, how_long)`, `history_energy_minutes(date_from, how_long)` | Return energy over another period |
 
 The API has no energy history for a Harvi. `energy_total` and `energy_green` (Zappi, Eddi, Libbi) are 0 until history is read.
@@ -197,6 +198,8 @@ For callers that handle the account themselves, these pass the app API's data th
 | Method | What it does |
 | --- | --- |
 | `account_hubs()` | The account's hubs. Holds `hubPassword`: never log it |
+| `hubs_and_devices()` | The account's hubs with their devices, as the app lists them |
+| `libbi_components(serial)` | The parts of a Libbi, such as batteries |
 | `locations()` | Locations with address and energy setup |
 | `energy_providers(country_code)` | Suppliers and tariffs on offer |
 | `current_provider(hub_id)` | Supplier and tariff of a hub |

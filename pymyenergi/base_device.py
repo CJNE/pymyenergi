@@ -109,6 +109,16 @@ class BaseDevice(ABC):
             raise unexpected_response(url, response)
         return devices[0]
 
+    async def app_settings(self):
+        """The device's settings as the app reads them. Needs the app login.
+
+        May hold PIN codes: never log it.
+        """
+        return await self._connection.trpc_get(
+            "device.userDeviceSettings.getSettings",
+            {"deviceSerialNo": str(self._serialno)},
+        )
+
     async def energy_today(self, raw_response=False):
         today = datetime.now(UTC)
         today = today.replace(hour=0, minute=0, second=0, microsecond=0)

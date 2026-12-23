@@ -148,7 +148,7 @@ Replies are wrapped in `{"content": ...}`.
 | Request | Used for | Checked |
 | --- | --- | --- |
 | `GET /api/Location` | Locations with address and `energySetup`; find a guest invitation | Yes |
-| `GET /api/Product/UserHubsAndDevices` | Find the hub id | Yes |
+| `GET /api/Product/UserHubsAndDevices` | Find the hub id; `hubs_and_devices()` returns the hubs with their devices | Yes |
 | `GET /api/AccountAccess/Hubs` | Hubs, their shares and devices | Yes |
 | `GET /api/AccountAccess/Hubs/EnergyProvider?hubId=<id>` | Energy provider and tariff name | Yes |
 | `GET /api/EnergySetup/GetDualTariffEnergyPrices?hubId=<id>` | Tariff prices; empty when none are stored, as for a dynamic tariff | Yes |
@@ -157,6 +157,7 @@ Replies are wrapped in `{"content": ...}`.
 | `POST /api/EnergySetup/SaveDualTariffEnergyPrices` | Replace all tariff prices | No |
 | `GET /api/EnergySetup/GetBestPriceIntervalsGraph?hubId=<id>&dateOfTariff=<YYYY-MM-DD>` | Half-hourly prices of a day, also for a dynamic tariff | Yes |
 | `POST /api/Graphs/DevicesOfHubData` | Energy rows for the website's graphs; reads only, although it is a `POST` (not used by the library) | Yes |
+| `GET /api/AccountAccess/LibbiComponents?serialNo=<serial>` | The parts of a Libbi; `libbi_components()` | No |
 | `GET /api/AccountAccess/LibbiMode?serialNo=<serial>` | Read charge from grid | No |
 | `PUT /api/AccountAccess/LibbiMode?chargeFromGrid=<true or false>&serialNo=<serial>` | Set charge from grid | No |
 | `GET /api/AccountAccess/<serial>/LibbiChargeSetup` | Read the charge target (`energyTarget`, in Wh) | No |
@@ -204,7 +205,7 @@ The newer backend of the myenergi app, a [tRPC](https://trpc.io) API. It uses th
 
 | Request | Used for |
 | --- | --- |
-| `GET /device.userDeviceSettings.getSettings?input={"deviceSerialNo":"<serial>"}` | Read the Zappi or Libbi settings, including `config.exportMargin` |
+| `GET /device.userDeviceSettings.getSettings?input={"deviceSerialNo":"<serial>"}` | Read a device's settings (`app_settings()`); for the Zappi and Libbi they include `config.exportMargin` |
 | `POST /device.userDeviceSettings.setSettings` | Set the export margin in W |
 
 The body of the second request, and its reply:
