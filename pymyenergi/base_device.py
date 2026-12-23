@@ -1,6 +1,7 @@
 import logging
 from abc import ABC
 from abc import abstractmethod
+from collections.abc import Hashable
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
@@ -12,6 +13,8 @@ from . import HOUR
 from . import MINUTE
 
 _LOGGER = logging.getLogger(__name__)
+
+ISSUES_URL = "https://github.com/CJNE/pymyenergi/issues"
 
 
 class CT:
@@ -75,9 +78,41 @@ class BaseDevice(ABC):
         self._serialno = serialno
         self._data = data or {}
         self._name = None
+        self._warned_values = set()
         self.is_vhub_enabled = self._data.get("isVHubEnabled", False)
         self.ct_groups = {}
         self.refresh_ct_groups()
+
+    def _name_of(self, key, names, default=None):
+        """The name in `names` (list or dict) for the value the API sends in `key`.
+
+        `default` is used when the API leaves the key out. A value without a
+        name is logged as a warning.
+        """
+        value = self._data.get(key, default)
+        if isinstance(names, list):
+            name = name_at(names, value)
+        else:
+            name = names.get(value) if isinstance(value, Hashable) else None
+        # "Unkn0" and "Unkn2" in the status lists are placeholders, not names
+        if value is not None and (name is None or name.startswith("Unkn")):
+            self._warn_unknown_value(key, value)
+        return name
+
+    def _warn_unknown_value(self, key, value):
+        """Warn about a value once, not on every poll."""
+        seen = (key, repr(value))
+        if seen in self._warned_values:
+            return
+        self._warned_values.add(seen)
+        # No serial number: a Zappi or Eddi can also be the hub
+        _LOGGER.warning(
+            "Unknown value from the myenergi %s: %s=%r. Please report it at %s",
+            self.kind,
+            key,
+            value,
+            ISSUES_URL,
+        )
 
     @property
     @abstractmethod
