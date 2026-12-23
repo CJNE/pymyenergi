@@ -17,6 +17,8 @@ import pytest
 import pytest_asyncio
 from botocore.exceptions import ClientError
 from botocore.exceptions import EndpointConnectionError
+from pycognito.exceptions import ForceChangePasswordException
+from pycognito.exceptions import SMSMFAChallengeException
 
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
@@ -345,14 +347,29 @@ async def test_a_second_401_is_wrong_credentials(app_connection, httpx_mock):
 
 
 async def test_refused_renewal_is_wrong_credentials(app_connection, httpx_mock):
-    """AWS refusing the renewal (login expired or password changed) means re-login."""
+    """AWS refusing the renewal and then the password means the user must act."""
     refused = ClientError({"Error": {"Code": "NotAuthorizedException"}}, "InitiateAuth")
     app_connection.oauth.check_token.side_effect = refused
+    app_connection.oauth.authenticate.side_effect = refused
 
     with pytest.raises(WrongAppCredentials):
         await app_connection.get("/api/Location", oauth=True)
 
     assert httpx_mock.get_requests() == []
+
+
+async def test_refused_renewal_signs_in_again(app_connection, httpx_mock):
+    """An expired login (Cognito refresh token) is replaced without bothering the user."""
+    refused = ClientError({"Error": {"Code": "NotAuthorizedException"}}, "InitiateAuth")
+    app_connection.oauth.check_token.side_effect = refused
+    app_connection.oauth.access_token = "new-token"
+    httpx_mock.add_response(url="https://myaccount.myenergi.com/api/Location", json={})
+
+    await app_connection.get("/api/Location", oauth=True)
+
+    request = httpx_mock.get_requests()[0]
+    assert request.headers["Authorization"] == "Bearer new-token"
+    assert app_connection.oauth.authenticate.call_count == 2
 
 
 async def test_renewal_failing_for_another_reason_is_a_myenergi_error(
@@ -696,6 +713,7 @@ async def test_app_login_failure_is_still_wrong_credentials(app_connection):
     """Callers that catch WrongCredentials keep working: the app error is a subclass."""
     refused = ClientError({"Error": {"Code": "NotAuthorizedException"}}, "InitiateAuth")
     app_connection.oauth.check_token.side_effect = refused
+    app_connection.oauth.authenticate.side_effect = refused
 
     with pytest.raises(WrongCredentials):
         await app_connection.get("/api/Location", oauth=True)
@@ -828,6 +846,36 @@ async def test_lazy_app_login_is_tried_again_after_a_failure():
         connection.checkAndUpdateToken()
 
     assert cognito.return_value.authenticate.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        *(
+            ClientError({"Error": {"Code": code}}, "InitiateAuth")
+            for code in (
+                "NotAuthorizedException",
+                "UserNotFoundException",
+                "PasswordResetRequiredException",
+                "UserNotConfirmedException",
+            )
+        ),
+        ForceChangePasswordException("change it"),
+        SMSMFAChallengeException("code sent", {}),
+    ],
+    ids=lambda error: type(error).__name__,
+)
+async def test_refused_lazy_app_login_is_not_tried_again(refusal):
+    """A refused password is sent once, so polling cannot lock the account."""
+    with patch("pymyenergi.connection.Cognito") as cognito:
+        cognito.return_value.authenticate.side_effect = refusal
+        connection = lazy_connection(cognito)
+
+        for _ in range(2):
+            with pytest.raises(WrongAppCredentials):
+                connection.checkAndUpdateToken()
+
+    cognito.return_value.authenticate.assert_called_once()
 
 
 def overlapping_calls():

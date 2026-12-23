@@ -16,6 +16,9 @@ import httpx
 from botocore.exceptions import BotoCoreError
 from botocore.exceptions import ClientError
 from pycognito import Cognito
+from pycognito.exceptions import ForceChangePasswordException
+from pycognito.exceptions import MFAChallengeException
+from pycognito.exceptions import WarrantException
 
 from .exceptions import MyenergiException
 from .exceptions import TimeoutException
@@ -25,6 +28,15 @@ from .exceptions import redact_query
 from .exceptions import unexpected_response
 
 _LOGGER = logging.getLogger(__name__)
+# What pycognito raises when a Cognito call fails
+_COGNITO_ERRORS = (ClientError, BotoCoreError, WarrantException)
+# Error codes that need the user: the same request would be refused again
+_REFUSED_CODES = (
+    "NotAuthorizedException",
+    "PasswordResetRequiredException",
+    "UserNotConfirmedException",
+    "UserNotFoundException",
+)
 _USER_POOL_ID = "eu-west-2_E57cCJB20"
 _CLIENT_ID = "2fup0dhufn5vurmprjkj599041"
 # Host names like s18.myenergi.net: labels of letters, digits and hyphens
@@ -55,10 +67,14 @@ def _wait_before_retry(attempt, response=None):
 def _app_login_error(err):
     """The library error for a failed AWS Cognito call (login or token renewal)."""
     if isinstance(err, ClientError):
-        code = err.response.get("Error", {}).get("Code")
-        # A wrong password or an unknown email: the user must log in again
-        if code in ("NotAuthorizedException", "UserNotFoundException"):
+        # For example a wrong password or an unknown email
+        if err.response.get("Error", {}).get("Code") in _REFUSED_CODES:
             return WrongAppCredentials("APP_LOGIN_REFUSED")
+    # pycognito's own exceptions can hold session data, so only their name is used
+    if isinstance(err, (ForceChangePasswordException, MFAChallengeException)):
+        return WrongAppCredentials(f"APP_LOGIN_REFUSED: {type(err).__name__}")
+    if isinstance(err, WarrantException):
+        return MyenergiException(f"APP_LOGIN_ERROR: {type(err).__name__}")
     return MyenergiException(f"APP_LOGIN_ERROR: {err}")
 
 
@@ -93,6 +109,7 @@ class Connection:
         self.auth = httpx.DigestAuth(self.username, self.password)
         self.headers = {"User-Agent": "Wget/1.14 (linux-gnu)"}
         self.oauth = None
+        self._app_login_refused = False
         # App requests check the token in worker threads; one at a time
         self._token_lock = threading.Lock()
         # With lazy_app_login the first app request signs in instead, so a failing
@@ -106,11 +123,16 @@ class Connection:
 
     def _app_login(self):
         """Sign in with the app email and password. Blocks."""
+        if self._app_login_refused:
+            # Sending a refused password over and over could lock the account
+            raise WrongAppCredentials("APP_LOGIN_REFUSED")
         try:
             oauth = Cognito(_USER_POOL_ID, _CLIENT_ID, username=self.app_email)
             oauth.authenticate(password=self.app_password)
-        except (ClientError, BotoCoreError) as err:
-            raise _app_login_error(err) from err
+        except _COGNITO_ERRORS as err:
+            error = _app_login_error(err)
+            self._app_login_refused = isinstance(error, WrongAppCredentials)
+            raise error from err
         # Only a login that worked is kept, so a failed one is tried again
         self.oauth = oauth
         self.oauth_headers = {"Authorization": f"Bearer {oauth.access_token}"}
@@ -168,7 +190,9 @@ class Connection:
     def checkAndUpdateToken(self, force=False):
         """Renew the app access token if it expired (or always, with force).
 
-        Signs in first if that has not happened yet (lazy_app_login).
+        Signs in first if that has not happened yet (lazy_app_login), and again
+        if the renewal is refused (the login expired or the password changed).
+        A refused password is not sent again by this connection.
         """
         with self._token_lock:
             # check if we have oauth credentials
@@ -181,8 +205,12 @@ class Connection:
                         self.oauth.renew_access_token()
                     else:
                         self.oauth.check_token()
-                except (ClientError, BotoCoreError) as err:
-                    raise _app_login_error(err) from err
+                except _COGNITO_ERRORS as err:
+                    error = _app_login_error(err)
+                    if not isinstance(error, WrongAppCredentials):
+                        raise error from err
+                    self._app_login()
+                    return
                 self.oauth_headers = {
                     "Authorization": f"Bearer {self.oauth.access_token}"
                 }

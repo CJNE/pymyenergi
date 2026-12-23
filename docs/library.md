@@ -43,7 +43,7 @@ await conn.discoverLocations()  # needed for guest accounts
 await conn.discoverHubs()  # needed for the tariff
 ```
 
-With `lazy_app_login=True` creating the connection does not block, and a failing app login only affects app requests. A Libbi then reports its app settings as `None`.
+With `lazy_app_login=True` creating the connection does not block, and a failing app login only affects app requests. A Libbi then reports its app settings as `None`. A refused app password is sent once: later app requests raise `WrongAppCredentials` without trying it again, so make a new `Connection` after the user changes it.
 
 After that, app requests renew the login token when needed. The library does not store tokens or credentials.
 
@@ -241,7 +241,8 @@ except MyenergiException as err:
 | `CONNECTION_ERROR` | No connection to the server |
 | `DIRECTOR_UNREACHABLE` | The first lookup of your hub's server failed |
 | `MISSING_SERVER_NAME`, `INVALID_SERVER_NAME` | The reply did not come from a myenergi server |
-| `APP_LOGIN_REFUSED`, `APP_LOGIN_ERROR: ...` | Renewing the app login failed |
+| `APP_LOGIN_REFUSED`, `APP_LOGIN_REFUSED: ...` | The app login needs the user: wrong password, MFA or a forced password change |
+| `APP_LOGIN_ERROR: ...` | Signing in or renewing the app login failed, try again later |
 | `APP_REPLY_NOT_JSON`, `APP_REPLY_UNEXPECTED`, `Unexpected response from ...` | The API answered something else than expected |
 
 Two cases do not use these classes yet:
