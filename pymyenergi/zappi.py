@@ -37,7 +37,6 @@ APP_STATES = {
     2: "EV disconnected",
     4: "Waiting for surplus",
     5: "Surplus available",
-    6: "Locked",
     7: "Waiting for temperature",
     8: "Waiting for EV",
     9: "EV is preventing charging",
@@ -75,6 +74,14 @@ APP_STATES = {
     59: "Not operative",
     60: "Waiting for schedule",
     61: "Session stopped",
+}
+# The app's text by `sta`, used for zsh 6 when a charge is allowed
+APP_STATES_BY_STA = {
+    1: "Waiting for surplus",
+    2: "Waiting for surplus",
+    3: "Charging",
+    4: "Boosting",
+    5: "EV is full",
 }
 PHASES_STRINGS = {
     "1": "SINGLE_PHASE",
@@ -199,7 +206,12 @@ class Zappi(ExportMarginMixin, BaseDevice):
 
         More detailed than `status`, for example "Phase switching in progress".
         """
-        return APP_STATES.get(self._data.get("zsh"))
+        zsh = self._data.get("zsh")
+        if zsh == 6:
+            if self.locked and not self.charge_session_allowed:
+                return "Locked"
+            return APP_STATES_BY_STA.get(self._data.get("sta"), "Waiting for EV")
+        return APP_STATES.get(zsh)
 
     @property
     def plug_status(self):
