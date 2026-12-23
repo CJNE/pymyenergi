@@ -25,3 +25,18 @@ def test_message_for_a_reply_that_is_not_an_object():
     message = str(unexpected_response("/api/Location", ["1 Secret Street"]))
 
     assert "list" in message and "Secret" not in message
+
+
+def test_query_values_are_hidden():
+    """The message names the path, not the serial or hub id in the query."""
+    message = str(unexpected_response("/api/Hubs?hubId=123&invitationId", {}))
+
+    assert "/api/Hubs?hubId=***&invitationId" in message
+    assert "123" not in message
+
+
+def test_equals_in_the_path_is_kept():
+    """Only the query is masked, so the path and parameter names stay readable."""
+    message = str(unexpected_response("/api/charge=now?serialNo=123", {}))
+
+    assert "/api/charge=now?serialNo=***" in message

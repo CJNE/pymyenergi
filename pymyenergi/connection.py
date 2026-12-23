@@ -21,6 +21,7 @@ from .exceptions import MyenergiException
 from .exceptions import TimeoutException
 from .exceptions import WrongAppCredentials
 from .exceptions import WrongCredentials
+from .exceptions import redact_query
 
 _LOGGER = logging.getLogger(__name__)
 _USER_POOL_ID = "eu-west-2_E57cCJB20"
@@ -204,7 +205,7 @@ class Connection:
             # The access token expires; renewing it is a blocking AWS call
             await asyncio.to_thread(self.checkAndUpdateToken)
             try:
-                _LOGGER.debug(f"{method} {url} {theUrl}")
+                _LOGGER.debug(f"{method} {redact_query(theUrl)}")
                 response = await self.asyncClient.request(
                     method,
                     theUrl,
@@ -275,7 +276,7 @@ class Connection:
                     self.do_query_asn = False
             theUrl = self.base_url + url
             try:
-                _LOGGER.debug(f"{method} {url} {theUrl}")
+                _LOGGER.debug(f"{method} {redact_query(theUrl)}")
                 response = await self.asyncClient.request(
                     method,
                     theUrl,

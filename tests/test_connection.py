@@ -884,3 +884,19 @@ async def test_token_checks_and_renewals_do_not_overlap():
 
     assert seen["calls"] == 2
     assert seen["most"] == 1
+
+
+async def test_debug_log_hides_query_values(app_connection, httpx_mock, caplog):
+    """Guest invitation ids and serial numbers in the query never reach our log."""
+    httpx_mock.add_response(json={"ok": True})
+    app_connection.invitation_id = "secret-invite"
+    caplog.set_level("DEBUG", logger="pymyenergi")
+
+    await app_connection.get("/api/AccountAccess/LibbiMode?serialNo=123", oauth=True)
+
+    ours = "\n".join(
+        r.getMessage() for r in caplog.records if r.name.startswith("pymyenergi")
+    )
+    assert "LibbiMode?serialNo=***&invitationId=***" in ours
+    assert "secret-invite" not in ours
+    assert "123" not in ours
