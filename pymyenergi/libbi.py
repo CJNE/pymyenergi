@@ -307,7 +307,7 @@ class Libbi(ExportMarginMixin, BaseDevice):
     async def set_operating_mode(self, mode: str):
         """Set operating mode"""
         mode_int = LIBBI_MODE_CONFIG[mode.capitalize()]["mode_int"]
-        await self._connection.get(
+        await self._send_command(
             f"/cgi-libbi-mode-{self.prefix}{self._serialno}-{mode_int}"
         )
         self._data["lmo"] = LIBBI_MODE_CONFIG[mode.capitalize()]["mode_name"]
@@ -327,7 +327,7 @@ class Libbi(ExportMarginMixin, BaseDevice):
 
     async def set_priority(self, priority):
         """Set device priority"""
-        await self._connection.get(
+        await self._send_command(
             f"/cgi-set-priority-{self.prefix}{self._serialno}-{int(priority)}"
         )
         self._data["pri"] = int(priority)
