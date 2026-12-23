@@ -46,6 +46,8 @@ Only names under `myenergi.net` are accepted, because that server receives the l
 
 ### Controlling
 
+A refused command is also HTTP 200, with a `status` other than 0 (for example `-12` for an unknown serial). The library raises an error for this on Zappi mode and boost commands.
+
 | Endpoint | What it does |
 | --- | --- |
 | `/cgi-zappi-mode-Z<serial>-<mode>-0-0-0000` | Set the mode: 1 Fast, 2 Eco, 3 Eco+, 4 Stopped |
