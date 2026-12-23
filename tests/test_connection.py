@@ -5,6 +5,7 @@ machine. The myenergi cloud has a director that tells us which server to use
 (the X_MYENERGI-asn header). Every request after that goes to that server.
 """
 
+import asyncio
 import json
 import re
 import threading
@@ -827,3 +828,59 @@ async def test_lazy_app_login_is_tried_again_after_a_failure():
         connection.checkAndUpdateToken()
 
     assert cognito.return_value.authenticate.call_count == 2
+
+
+def overlapping_calls():
+    """A fake slow AWS call that records how many threads are inside it at once."""
+    seen = {"now": 0, "most": 0, "calls": 0}
+    guard = threading.Lock()
+    overlapped = threading.Event()
+
+    def call(*args, **kwargs):
+        with guard:
+            seen["calls"] += 1
+            seen["now"] += 1
+            seen["most"] = max(seen["most"], seen["now"])
+            if seen["now"] > 1:
+                overlapped.set()
+        # Hold the call open until a second one gets in; with a lock none does
+        overlapped.wait(timeout=1)
+        with guard:
+            seen["now"] -= 1
+
+    return call, seen
+
+
+async def test_concurrent_first_requests_sign_in_once():
+    """Requests that need the first sign-in at the same time share one sign-in."""
+    call, seen = overlapping_calls()
+    with patch("pymyenergi.connection.Cognito") as cognito:
+        cognito.return_value.access_token = "token"
+        cognito.return_value.authenticate.side_effect = call
+        connection = lazy_connection(cognito)
+
+        await asyncio.gather(
+            asyncio.to_thread(connection.checkAndUpdateToken),
+            asyncio.to_thread(connection.checkAndUpdateToken),
+        )
+
+    assert seen["calls"] == 1
+
+
+async def test_token_checks_and_renewals_do_not_overlap():
+    """The Cognito object is used by one thread at a time."""
+    call, seen = overlapping_calls()
+    with patch("pymyenergi.connection.Cognito") as cognito:
+        cognito.return_value.access_token = "token"
+        cognito.return_value.check_token.side_effect = call
+        cognito.return_value.renew_access_token.side_effect = call
+        connection = lazy_connection(cognito)
+        connection.checkAndUpdateToken()
+
+        await asyncio.gather(
+            asyncio.to_thread(connection.checkAndUpdateToken),
+            asyncio.to_thread(connection.checkAndUpdateToken, True),
+        )
+
+    assert seen["calls"] == 2
+    assert seen["most"] == 1

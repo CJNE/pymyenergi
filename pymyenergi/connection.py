@@ -10,6 +10,7 @@ import logging
 import random
 import re
 import sys
+import threading
 
 import httpx
 from botocore.exceptions import BotoCoreError
@@ -90,6 +91,8 @@ class Connection:
         self.auth = httpx.DigestAuth(self.username, self.password)
         self.headers = {"User-Agent": "Wget/1.14 (linux-gnu)"}
         self.oauth = None
+        # App requests check the token in worker threads; one at a time
+        self._token_lock = threading.Lock()
         # With lazy_app_login the first app request signs in instead, so a failing
         # app login cannot stop the caller from using the hub
         if self.app_email and self.app_password and not lazy_app_login:
@@ -158,19 +161,22 @@ class Connection:
 
         Signs in first if that has not happened yet (lazy_app_login).
         """
-        # check if we have oauth credentials
-        if self.app_email and self.app_password:
-            if self.oauth is None:
-                self._app_login()
-                return
-            try:
-                if force:
-                    self.oauth.renew_access_token()
-                else:
-                    self.oauth.check_token()
-            except (ClientError, BotoCoreError) as err:
-                raise _app_login_error(err) from err
-            self.oauth_headers = {"Authorization": f"Bearer {self.oauth.access_token}"}
+        with self._token_lock:
+            # check if we have oauth credentials
+            if self.app_email and self.app_password:
+                if self.oauth is None:
+                    self._app_login()
+                    return
+                try:
+                    if force:
+                        self.oauth.renew_access_token()
+                    else:
+                        self.oauth.check_token()
+                except (ClientError, BotoCoreError) as err:
+                    raise _app_login_error(err) from err
+                self.oauth_headers = {
+                    "Authorization": f"Bearer {self.oauth.access_token}"
+                }
 
     async def _send_app(self, method, url, json=None, base=None, params=None):
         """Send a request to the myenergi app API with the app token.
