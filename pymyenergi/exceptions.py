@@ -49,7 +49,8 @@ class MyenergiException(Exception):
 
 def redact_query(url):
     """The url without its query values (serials, hub and invitation ids), for logs."""
-    return re.sub(r"=[^&]*", "=***", url)
+    path, mark, query = url.partition("?")
+    return path + mark + re.sub(r"=[^&]*", "=***", query)
 
 
 def unexpected_response(url, body):

@@ -33,3 +33,10 @@ def test_query_values_are_hidden():
 
     assert "/api/Hubs?hubId=***&invitationId" in message
     assert "123" not in message
+
+
+def test_equals_in_the_path_is_kept():
+    """Only the query is masked, so the path and parameter names stay readable."""
+    message = str(unexpected_response("/api/charge=now?serialNo=123", {}))
+
+    assert "/api/charge=now?serialNo=***" in message
