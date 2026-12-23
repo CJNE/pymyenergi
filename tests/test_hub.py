@@ -520,3 +520,22 @@ async def test_set_tariff_refuses_true_and_false_as_numbers(block):
 
     assert await hub.set_tariff(json.dumps([block])) is False
     conn.post.assert_not_awaited()
+
+
+@pytest.mark.parametrize("price", ["NaN", "Infinity", "-Infinity"])
+@pytest.mark.parametrize(
+    "block",
+    [
+        '{"default_price": PRICE, "days": [0,1,2,3,4,5,6], "bands": []}',
+        '{"default_price": 1, "days": [0,1,2,3,4,5,6],'
+        ' "bands": [{"from": 0, "to": 30, "price": PRICE}]}',
+    ],
+)
+async def test_set_tariff_rejects_a_price_that_is_not_finite(block, price):
+    """Python reads NaN and Infinity from JSON, but they are not prices."""
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
+
+    assert await hub.set_tariff(f"[{block.replace('PRICE', price)}]") is False
+    conn.post.assert_not_awaited()
