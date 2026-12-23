@@ -221,7 +221,8 @@ class Zappi(ExportMarginMixin, BaseDevice):
         for boost, key in flags.items():
             if self._data.get(key) == 1:
                 return boost
-        return "None" if any(key in self._data for key in flags.values()) else None
+        values = [self._data[key] for key in flags.values() if key in self._data]
+        return "None" if values and all(value == 0 for value in values) else None
 
     @property
     def fault(self):

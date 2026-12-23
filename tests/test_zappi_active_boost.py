@@ -17,6 +17,8 @@ from pymyenergi.zappi import Zappi
         ({"bsm": 1, "bss": 1, "bst": 1}, "Manual"),
         ({"bss": 1, "bst": 1}, "Smart"),
         ({}, None),
+        ({"bsm": 2, "bss": 0, "bst": 0}, None),
+        ({"bsm": 2, "bss": 1}, "Smart"),
     ],
 )
 def test_active_boost(data, expected):
