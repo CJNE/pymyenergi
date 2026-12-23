@@ -56,3 +56,42 @@ def test_exception_messages_are_never_empty():
     assert str(TimeoutException()) == "TimeoutException"
     assert str(MyenergiException(500)) == "SERVER_ERROR"
     assert str(MyenergiException("boom")) == "boom"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "keys",
+    [
+        {},
+        {"H1234": []},
+        {"H1234": ["Z12345678"]},
+        {"H1234": [{"key": "Z12345678"}]},
+        {"H1234": [{"key": "Z12345678", "val": ""}]},
+        {"H1234": [{"key": "Z12345678", "val": None}]},
+    ],
+)
+async def test_unusable_name_keys_give_the_default_name(keys):
+    """An empty or incomplete name reply falls back to the default name."""
+    conn = FakeConnection(
+        {
+            "/cgi-get-app-key-": keys,
+            "/cgi-jstatus-": [{"zappi": [{"sno": 12345678}]}],
+        }
+    )
+    conn.app_email = conn.app_password = None
+    client = MyenergiClient(conn)
+
+    await client.refresh()
+
+    assert client.devices[12345678].name == "zappi-12345678"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("row", [None, "x", {"imp": None}, {"pect1": "5"}])
+async def test_malformed_history_row_raises_myenergi_exception(row):
+    """A history row that cannot be added up is a library error, not a TypeError."""
+    conn = FakeConnection({"/cgi-jdayhour-": {"U12345678": [row]}})
+    zappi = Zappi(conn, 12345678, {"sno": 12345678})
+
+    with pytest.raises(MyenergiException, match="Unexpected response"):
+        await zappi.refresh_history_data(datetime.now(UTC), 24, HOUR)
