@@ -1,6 +1,6 @@
 import json
 import logging
-import math
+import sys
 from urllib.parse import quote_plus
 
 from .exceptions import unexpected_response
@@ -22,7 +22,8 @@ def _is_day(value):
 
 def _is_number(value):
     """A finite int or float. True, False, NaN and infinity are not numbers."""
-    return type(value) in (int, float) and math.isfinite(value)
+    # NaN fails every comparison; infinity and huge whole numbers are too big
+    return type(value) in (int, float) and abs(value) <= sys.float_info.max
 
 
 def _is_block(block):

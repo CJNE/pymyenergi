@@ -539,3 +539,14 @@ async def test_set_tariff_rejects_a_price_that_is_not_finite(block, price):
 
     assert await hub.set_tariff(f"[{block.replace('PRICE', price)}]") is False
     conn.post.assert_not_awaited()
+
+
+async def test_set_tariff_rejects_a_whole_number_too_big_for_a_float():
+    """A huge whole number is refused like infinity, without crashing the check."""
+    conn = MockConnection()
+    hub = Hub(conn)
+    hub.energy_setup_id = "setup-1"
+    tariff = [{"default_price": 10**1000, "days": [0, 1, 2, 3, 4, 5, 6], "bands": []}]
+
+    assert await hub.set_tariff(json.dumps(tariff)) is False
+    conn.post.assert_not_awaited()
