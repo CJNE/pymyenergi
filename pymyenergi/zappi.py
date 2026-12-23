@@ -230,9 +230,11 @@ class Zappi(ExportMarginMixin, BaseDevice):
 
     @property
     def is_charging(self):
-        """Is the vehicle charging, in any charge mode or boost"""
+        """Is the vehicle charging, in any charge mode or boost, None if unknown"""
         pst = self._data.get("pst")
-        return None if pst is None else pst == "C2"
+        if pst == "C2":
+            return True
+        return False if pst in ("A", "B1", "B2", "C1", "F") else None
 
     @property
     def plug_status(self):
