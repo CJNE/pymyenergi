@@ -198,6 +198,7 @@ For callers that handle the account themselves, these pass the app API's data th
 | --- | --- |
 | `account_hubs()` | The account's hubs. Holds `hubPassword`: never log it |
 | `hubs_and_devices()` | The account's hubs with their devices, as the app lists them |
+| `libbi_components(serial)` | The parts of a Libbi, such as batteries |
 | `locations()` | Locations with address and energy setup |
 | `energy_providers(country_code)` | Suppliers and tariffs on offer |
 | `current_provider(hub_id)` | Supplier and tariff of a hub |

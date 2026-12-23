@@ -36,6 +36,13 @@ class MockConnection:
             {"hubs": [{"hub": {"id": "hub-1"}}]},
             [{"hub": {"id": "hub-1"}}],
         ),
+        (
+            "libbi_components",
+            ("12345678",),
+            "/api/AccountAccess/LibbiComponents?serialNo=12345678",
+            {"12345678": {"battery": {"serialNumber": "B1"}}},
+            {"12345678": {"battery": {"serialNumber": "B1"}}},
+        ),
         ("locations", (), "/api/Location", [{"id": 1}], [{"id": 1}]),
         (
             "energy_providers",

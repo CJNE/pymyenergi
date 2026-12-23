@@ -157,6 +157,7 @@ Replies are wrapped in `{"content": ...}`.
 | `POST /api/EnergySetup/SaveDualTariffEnergyPrices` | Replace all tariff prices | No |
 | `GET /api/EnergySetup/GetBestPriceIntervalsGraph?hubId=<id>&dateOfTariff=<YYYY-MM-DD>` | Half-hourly prices of a day, also for a dynamic tariff | Yes |
 | `POST /api/Graphs/DevicesOfHubData` | Energy rows for the website's graphs; reads only, although it is a `POST` (not used by the library) | Yes |
+| `GET /api/AccountAccess/LibbiComponents?serialNo=<serial>` | The parts of a Libbi; `libbi_components()` | No |
 | `GET /api/AccountAccess/LibbiMode?serialNo=<serial>` | Read charge from grid | No |
 | `PUT /api/AccountAccess/LibbiMode?chargeFromGrid=<true or false>&serialNo=<serial>` | Set charge from grid | No |
 | `GET /api/AccountAccess/<serial>/LibbiChargeSetup` | Read the charge target (`energyTarget`, in Wh) | No |

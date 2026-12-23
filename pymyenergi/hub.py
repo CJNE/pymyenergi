@@ -109,6 +109,11 @@ class Hub:
         content = await self._read("/api/Product/UserHubsAndDevices")
         return (content or {}).get("hubs") or []
 
+    async def libbi_components(self, serial):
+        """The parts of a Libbi (serial number without the L), as the app reads them."""
+        url = f"/api/AccountAccess/LibbiComponents?serialNo={serial}"
+        return await self._read(url) or {}
+
     async def locations(self):
         """The account's locations, each with address and energySetup."""
         return await self._read("/api/Location") or []
