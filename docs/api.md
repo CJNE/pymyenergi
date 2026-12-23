@@ -139,26 +139,62 @@ The reply is `{"U<serial>": [rows]}`, with one row per hour or minute and times 
 
 **Login:** the email and password of the myenergi app. The library logs in to myenergi's AWS Cognito user pool (region `eu-west-2`) with [pycognito](https://pypi.org/project/pycognito/) and sends the access token as `Authorization: Bearer <token>`.
 
-**Guest accounts:** if you were invited to someone else's location, the library adds `invitationId=<id>` to each request.
+**Guest accounts:** if you were invited to someone else's location, the library adds `invitationId=<id>` to each request. For your own location leave the parameter out: an empty `invitationId` is refused with HTTP 400 on `Hubs/EnergyProvider` and `GetDualTariffEnergyPrices`.
 
 Replies are wrapped in `{"content": ...}`.
 
-| Request | Used for |
-| --- | --- |
-| `GET /api/Location` | Find a guest invitation |
-| `GET /api/Product/UserHubsAndDevices` | Find the hub id |
-| `GET /api/AccountAccess/LibbiMode?serialNo=<serial>` | Read charge from grid |
-| `PUT /api/AccountAccess/LibbiMode?chargeFromGrid=<true or false>&serialNo=<serial>` | Set charge from grid |
-| `GET /api/AccountAccess/<serial>/LibbiChargeSetup` | Read the charge target (`energyTarget`, in Wh) |
-| `PUT /api/AccountAccess/<serial>/TargetEnergy?targetEnergy=<Wh>` | Set the charge target |
-| `GET /api/AccountAccess/Hubs/EnergyProvider?hubId=<id>` | Read the energy provider and tariff name |
-| `GET /api/EnergySetup/GetDualTariffEnergyPrices?hubId=<id>` | Read the tariff prices |
-| `POST /api/EnergySetup/SaveDualTariffEnergyPrices` | Replace all tariff prices |
+| Request | Used for | Checked |
+| --- | --- | --- |
+| `GET /api/Location` | Locations with address and `energySetup`; find a guest invitation | Yes |
+| `GET /api/Product/UserHubsAndDevices` | Find the hub id | Yes |
+| `GET /api/AccountAccess/Hubs` | Hubs, their shares and devices | Yes |
+| `GET /api/AccountAccess/Hubs/EnergyProvider?hubId=<id>` | Energy provider and tariff name | Yes |
+| `GET /api/EnergySetup/GetDualTariffEnergyPrices?hubId=<id>` | Tariff prices; empty when none are stored, as for a dynamic tariff | Yes |
+| `GET /api/EnergySetup/GetEnergyProviders?countryCode=<code>` | Every supplier and tariff on offer | Yes |
+| `PUT /api/Location` | Save address, supplier and tariff | Yes, only with unchanged values |
+| `POST /api/EnergySetup/SaveDualTariffEnergyPrices` | Replace all tariff prices | No |
+| `GET /api/EnergySetup/GetBestPriceIntervalsGraph?hubId=<id>&dateOfTariff=<YYYY-MM-DD>` | Half-hourly prices of a day, also for a dynamic tariff (not used by the library) | Yes |
+| `POST /api/Graphs/DevicesOfHubData` | Energy rows for the website's graphs; reads only, although it is a `POST` (not used by the library) | Yes |
+| `GET /api/AccountAccess/LibbiMode?serialNo=<serial>` | Read charge from grid | No |
+| `PUT /api/AccountAccess/LibbiMode?chargeFromGrid=<true or false>&serialNo=<serial>` | Set charge from grid | No |
+| `GET /api/AccountAccess/<serial>/LibbiChargeSetup` | Read the charge target (`energyTarget`, in Wh) | No |
+| `PUT /api/AccountAccess/<serial>/TargetEnergy?targetEnergy=<Wh>` | Set the charge target | No |
 
-ha-myenergi sends three more through `Connection`: `GET /api/AccountAccess/Hubs`, `GET /api/EnergySetup/GetEnergyProviders?countryCode=<code>` and `PUT /api/Location`.
+"Checked" means tried with an owner account in the Netherlands in December 2026. Guest accounts were not checked. The fields of the save requests below are taken from the website's code. Saving supplier and tariff was tried once without changing anything, and nothing on the account changed. Changing to another tariff and saving prices were not tried.
 
 > [!WARNING]
 > The reply of `/api/AccountAccess/Hubs` contains the hub password. Never log or share it.
+
+In `EnergyProvider` and `GetEnergyProviders`, flags such as `isEconomy`, `isFlexible` and `isEntsoe` are the strings `"True"` and `"False"`. In `energySetup` of `/api/Location` they are booleans.
+
+### Prices and graphs
+
+`GetBestPriceIntervalsGraph` answers with `energyPrices`, 48 entries of `valueWithoutVAT`, `valueWithVAT`, `validFrom` and `validTo`, plus `fromInterval1`, `toInterval1` and `currency`. It is empty for a day whose prices are not out yet.
+
+`DevicesOfHubData` takes `{"hubId": ..., "dayTimestampsUtc": [<milliseconds of local midnight>]}` and answers with `content`, holding the rows per minute for each device serial number.
+
+### Saving supplier and tariff
+
+`PUT /api/Location` (the website uses `POST` when there is no location yet) with `address` and `energySetup`.
+
+| Object | Fields the website sends |
+| --- | --- |
+| `address` | `id`, `addressLine1`, `addressLine2`, `city`, `region`, `postalCode`, `country`, `countryCode`, `siteName`, `currency`, `shouldValidateAddress` (false when the address is unchanged) |
+| `energySetup` | `id`, `energyProviderId` (the `guid` of the provider row), `energyProvider`, `energyTariff`, `isEconomy`, `airSourceHeatPump`, `groundSourceHeatPump`, `electricStorageHeating`, `solarPanels`, `windTurbine`, `hydroelectric`, `otherElectricHeating`, `otherGeneration`, `tariffExpirationDate`, `maxPowerOutput` (can be left out) |
+
+The website fills these from the stored values, so send back what `GET /api/Location` returned and change only what you mean to change. It does not send `isFlexible`, `isEntsoe`, `isEV`, `isGreen`, `isActive` or `hasBattery`; what the server does with them is unknown.
+
+A save failed when the HTTP status is 300 or higher, or `status` is false; `message` holds the reason.
+
+### Saving tariff prices
+
+`POST /api/EnergySetup/SaveDualTariffEnergyPrices` with a list that replaces all stored prices:
+
+```json
+[{ "days": [1], "energySetupId": "...", "tariffs": [{ "price": 7, "fromMinutes": 0, "toMinutes": 1440 }] }]
+```
+
+On success `status` is true and `content` holds the schedules.
 
 ## App API
 
