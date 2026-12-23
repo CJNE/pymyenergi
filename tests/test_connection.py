@@ -438,15 +438,26 @@ async def test_command_is_not_repeated_after_a_server_error(
 
 
 async def test_too_many_requests_waits_as_told(app_connection, httpx_mock, sleeps):
-    """A 429 was not processed, so even a command is repeated, after the Retry-After wait."""
+    """A 429 on a read is repeated after the Retry-After wait."""
     httpx_mock.add_response(url=LOCATION, status_code=429, headers={"Retry-After": "7"})
     httpx_mock.add_response(url=LOCATION, json={"ok": True})
 
-    assert await app_connection.put("/api/Location", {"x": 1}, oauth=True) == {
-        "ok": True
-    }
+    assert await app_connection.get("/api/Location", oauth=True) == {"ok": True}
 
     assert sleeps == [7]
+
+
+async def test_too_many_requests_on_a_command_is_not_repeated(
+    app_connection, httpx_mock, sleeps
+):
+    """The API is undocumented, so a 429 on a command (PUT) may have changed something: send it once."""
+    httpx_mock.add_response(url=LOCATION, status_code=429, headers={"Retry-After": "7"})
+
+    with pytest.raises(MyenergiException):
+        await app_connection.put("/api/Location", {"x": 1}, oauth=True)
+
+    assert len(httpx_mock.get_requests()) == 1
+    assert sleeps == []
 
 
 TRPC = "https://app-api.s18.myenergi.net/device.userDeviceSettings.getSettings"

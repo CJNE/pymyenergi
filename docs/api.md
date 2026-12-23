@@ -190,7 +190,7 @@ Each request has a timeout of 20 seconds, which you can change on `Connection`.
 | 401 | `WrongCredentials` | Renew the token and try once more, then `WrongAppCredentials` |
 | Timeout | `TimeoutException` | Reads: up to 3 attempts. Changes: no retry |
 | Server error (5xx) | `MyenergiException` | Reads: up to 3 attempts. Changes: no retry |
-| Too many requests (429) | `MyenergiException` | Up to 3 attempts, waiting as long as `Retry-After` asks (at most 30 seconds) |
+| Too many requests (429) | `MyenergiException` | Reads: up to 3 attempts, waiting as long as `Retry-After` asks (at most 30 seconds). Changes: no retry |
 | No connection | `MyenergiException` | `MyenergiException` |
 
 Changes are not repeated after a timeout, because the first one may have worked. Please poll gently: ha-myenergi uses once per minute.

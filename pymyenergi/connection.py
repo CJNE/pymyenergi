@@ -180,8 +180,8 @@ class Connection:
 
         - A 401 renews the token and repeats the request once; a second 401
           means the login is wrong.
-        - A timeout or 5xx is retried only for reads (GET): a command may
-          have run. A 429 was not processed, so it is retried for all.
+        - A timeout, 429 or 5xx is retried only for reads (GET): the API is
+          undocumented, so a command may have run even when it answered 429.
         """
         theUrl = (base or self.oauth_base_url) + url
         # if we have an invitiation id, we need to add that to the query
@@ -229,7 +229,7 @@ class Connection:
                 await asyncio.to_thread(self.checkAndUpdateToken, True)
                 attempt -= 1  # renewing the token is not a failed attempt
                 continue
-            retry = status == 429 or (status >= 500 and method == "GET")
+            retry = method == "GET" and (status == 429 or status >= 500)
             if not retry or last:
                 raise MyenergiException(status)
             await _pause(_wait_before_retry(attempt, response))
