@@ -151,19 +151,27 @@ Replies are wrapped in `{"content": ...}`.
 | `GET /api/AccountAccess/Hubs/EnergyProvider?hubId=<id>` | Energy provider and tariff name | Yes |
 | `GET /api/EnergySetup/GetDualTariffEnergyPrices?hubId=<id>` | Tariff prices; empty when none are stored, as for a dynamic tariff | Yes |
 | `GET /api/EnergySetup/GetEnergyProviders?countryCode=<code>` | Every supplier and tariff on offer | Yes |
-| `PUT /api/Location` | Save address, supplier and tariff | No |
+| `PUT /api/Location` | Save address, supplier and tariff | Yes, only with unchanged values |
 | `POST /api/EnergySetup/SaveDualTariffEnergyPrices` | Replace all tariff prices | No |
+| `GET /api/EnergySetup/GetBestPriceIntervalsGraph?hubId=<id>&dateOfTariff=<YYYY-MM-DD>` | Half-hourly prices of a day, also for a dynamic tariff (not used by the library) | Yes |
+| `POST /api/Graphs/DevicesOfHubData` | Energy rows for the website's graphs; reads only, although it is a `POST` (not used by the library) | Yes |
 | `GET /api/AccountAccess/LibbiMode?serialNo=<serial>` | Read charge from grid | No |
 | `PUT /api/AccountAccess/LibbiMode?chargeFromGrid=<true or false>&serialNo=<serial>` | Set charge from grid | No |
 | `GET /api/AccountAccess/<serial>/LibbiChargeSetup` | Read the charge target (`energyTarget`, in Wh) | No |
 | `PUT /api/AccountAccess/<serial>/TargetEnergy?targetEnergy=<Wh>` | Set the charge target | No |
 
-"Checked" means read from an owner account in the Netherlands in December 2026. Guest accounts were not checked. The save requests below are taken from the website's code and were not sent.
+"Checked" means tried with an owner account in the Netherlands in December 2026. Guest accounts were not checked. The fields of the save requests below are taken from the website's code. Saving supplier and tariff was tried once without changing anything, and nothing on the account changed. Changing to another tariff and saving prices were not tried.
 
 > [!WARNING]
 > The reply of `/api/AccountAccess/Hubs` contains the hub password. Never log or share it.
 
 In `EnergyProvider` and `GetEnergyProviders`, flags such as `isEconomy`, `isFlexible` and `isEntsoe` are the strings `"True"` and `"False"`. In `energySetup` of `/api/Location` they are booleans.
+
+### Prices and graphs
+
+`GetBestPriceIntervalsGraph` answers with `energyPrices`, 48 entries of `valueWithoutVAT`, `valueWithVAT`, `validFrom` and `validTo`, plus `fromInterval1`, `toInterval1` and `currency`. It is empty for a day whose prices are not out yet.
+
+`DevicesOfHubData` takes `{"hubId": ..., "dayTimestampsUtc": [<milliseconds of local midnight>]}` and answers with `content`, holding the rows per minute for each device serial number.
 
 ### Saving supplier and tariff
 
