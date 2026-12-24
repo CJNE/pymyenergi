@@ -35,7 +35,7 @@ class CT:
 
     @property
     def power(self):
-        """Power reading of CT clamp in W"""
+        """Power reading of CT clamp in W, None if it was not sent"""
         return self._value
 
     @property
@@ -68,6 +68,22 @@ def name_at(names, code):
     return names[code]
 
 
+def add_power(total, power):
+    """Add a power reading to a total. A missing one (None) does not count as 0."""
+    if power is None:
+        return total
+    if total is None:
+        return power
+    return total + power
+
+
+def scaled(value, divisor):
+    """A number from the API in its normal unit, None if it was not sent."""
+    if value is None:
+        return None
+    return value / divisor
+
+
 class BaseDevice(ABC):
     """Base class for myenergi devices"""
 
@@ -94,7 +110,7 @@ class BaseDevice(ABC):
         """Create a CT from data"""
         return CT(
             self._data.get(f"ectt{ct_number}", "None"),
-            self._data.get(f"ectp{ct_number}", 0),
+            self._data.get(f"ectp{ct_number}"),
             self._data.get(f"ect{ct_number}p", None),
         )
 
@@ -289,7 +305,9 @@ class BaseDevice(ABC):
             if hasattr(self, key):
                 ct = getattr(self, key)
                 if ct.name_as_key != "ct_none":
-                    groups[ct.name_as_key] = groups.get(ct.name_as_key, 0) + ct.power
+                    groups[ct.name_as_key] = add_power(
+                        groups.get(ct.name_as_key), ct.power
+                    )
         self.ct_groups = groups
 
     @data.setter

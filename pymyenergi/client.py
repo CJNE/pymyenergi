@@ -17,6 +17,7 @@ from . import HOUR
 from . import LIBBI
 from . import VOLTAGE_GRID
 from . import ZAPPI
+from .base_device import add_power
 from .eddi import Eddi
 from .harvi import Harvi
 from .hub import Hub
@@ -74,9 +75,7 @@ class MyenergiClient:
         """Calculate history data totals"""
         devices = self.get_devices_sync()
         energy_keys = ["generated", "grid_import", "grid_export"]
-        self._history_totals = {"green": 0}
-        for key in energy_keys:
-            self._history_totals[key] = 0
+        self._history_totals = {}
         zappi_or_eddi_or_libbi = None
         for device in devices:
             if device.is_vhub_enabled:
@@ -88,53 +87,31 @@ class MyenergiClient:
                     zappi_or_eddi_or_libbi = device
                     break
         if zappi_or_eddi_or_libbi is not None:
+            history = zappi_or_eddi_or_libbi.history_data
             for key in energy_keys:
-                if self._history_totals[key] == 0:
-                    self._history_totals[key] = zappi_or_eddi_or_libbi.history_data.get(
-                        key, 0
-                    )
-            self._history_totals["green"] = self._history_totals.get(
-                "green", 0
-            ) + zappi_or_eddi_or_libbi.history_data.get("device_green", 0)
+                self._history_totals[key] = history.get(key)
+            self._history_totals["green"] = history.get("device_green")
 
     def _calculate_totals(self):
         """Calculate current data totals"""
         devices = self.get_devices_sync()
         self._totals = {}
         zappi_or_eddi_or_libbi = None
-        self._totals[CT_GRID] = 0
-        self._totals[CT_GENERATION] = 0
+        self._totals[CT_GRID] = None
+        self._totals[CT_GENERATION] = None
         for device in devices:
-            if device.ct1.is_assigned:
-                self._totals[device.ct1.name] = (
-                    self._totals.get(device.ct1.name, 0) + device.ct1.power
-                )
-            if device.ct2.is_assigned:
-                self._totals[device.ct2.name] = (
-                    self._totals.get(device.ct2.name, 0) + device.ct2.power
-                )
-
+            clamps = [device.ct1, device.ct2]
             if device.kind in [ZAPPI, HARVI, LIBBI]:
-                if device.ct3.is_assigned:
-                    self._totals[device.ct3.name] = (
-                        self._totals.get(device.ct3.name, 0) + device.ct3.power
+                clamps.append(device.ct3)
+            if device.kind in [ZAPPI, LIBBI]:
+                clamps += [device.ct4, device.ct5, device.ct6]
+            for clamp in clamps:
+                if clamp.is_assigned:
+                    self._totals[clamp.name] = add_power(
+                        self._totals.get(clamp.name), clamp.power
                     )
-            if device.kind == EDDI:
+            if device.kind in [ZAPPI, EDDI, LIBBI]:
                 zappi_or_eddi_or_libbi = device
-            if device.kind == ZAPPI or device.kind == LIBBI:
-                zappi_or_eddi_or_libbi = device
-                if device.ct4.is_assigned:
-                    self._totals[device.ct4.name] = (
-                        self._totals.get(device.ct4.name, 0) + device.ct4.power
-                    )
-                if device.ct5.is_assigned:
-                    self._totals[device.ct5.name] = (
-                        self._totals.get(device.ct5.name, 0) + device.ct5.power
-                    )
-                if device.ct6.is_assigned:
-                    self._totals[device.ct6.name] = (
-                        self._totals.get(device.ct6.name, 0) + device.ct6.power
-                    )
 
         if zappi_or_eddi_or_libbi is not None:
             self._totals[FREQUENCY_GRID] = zappi_or_eddi_or_libbi.supply_frequency
@@ -143,9 +120,9 @@ class MyenergiClient:
         # myenergi app shows them. Summing CTs can miss a phase when the API leaves
         # one CT out (ectt6 "None"). Keep the CT sum only when the device sends none.
         if zappi_or_eddi_or_libbi is not None:
-            if "grd" in zappi_or_eddi_or_libbi._data:
+            if zappi_or_eddi_or_libbi.power_grid is not None:
                 self._totals[CT_GRID] = zappi_or_eddi_or_libbi.power_grid
-            if "gen" in zappi_or_eddi_or_libbi._data:
+            if zappi_or_eddi_or_libbi.power_generated is not None:
                 self._totals[CT_GENERATION] = zappi_or_eddi_or_libbi.power_generated
 
     def get_power_totals(self):
@@ -153,64 +130,66 @@ class MyenergiClient:
 
     @property
     def consumption_home(self):
-        """Calculates home power"""
+        """Calculates home power, None without a grid power reading"""
         # calculation is all generation + grid + battery - device consumption
+        if self.power_grid is None:
+            return None
         return (
-            self._totals.get(CT_GENERATION, 0)
-            + self._totals.get(CT_GRID, 0)
-            + self._totals.get(CT_BATTERY, 0)
-            - self._totals.get(CT_LOAD, 0)
+            self.power_grid
+            + (self.power_generation or 0)
+            + (self.power_battery or 0)
+            - (self.power_charging or 0)
         )
 
     @property
     def energy_imported(self):
         """Grid imported energy"""
-        return self._history_totals.get("grid_import", 0)
+        return self._history_totals.get("grid_import")
 
     @property
     def energy_exported(self):
         """Grid exported energy"""
-        return self._history_totals.get("grid_export", 0)
+        return self._history_totals.get("grid_export")
 
     @property
     def energy_generated(self):
         """Generated energy"""
-        return self._history_totals.get("generated", 0)
+        return self._history_totals.get("generated")
 
     @property
     def energy_green(self):
         """Green energy"""
-        return self._history_totals.get("green", 0)
+        return self._history_totals.get("green")
 
     @property
     def power_grid(self):
         """Grid total power"""
-        return self._totals.get(CT_GRID, 0)
+        return self._totals.get(CT_GRID)
 
     @property
     def frequency_grid(self):
         """Grid frequency"""
-        return self._totals.get(FREQUENCY_GRID, None)
+        return self._totals.get(FREQUENCY_GRID)
 
     @property
     def voltage_grid(self):
         """Grid frequency"""
-        return self._totals.get(VOLTAGE_GRID, None)
+        return self._totals.get(VOLTAGE_GRID)
 
     @property
     def power_generation(self):
         """Generation total power"""
-        return self._totals.get(CT_GENERATION, 0)
+        return self._totals.get(CT_GENERATION)
 
     @property
     def power_charging(self):
         """Chargers total power"""
-        return self._totals.get(CT_LOAD, 0)
+        return self._totals.get(CT_LOAD)
 
     @property
     def power_battery(self):
         """Battery total power"""
-        return self._totals.get(CT_BATTERY, 0)
+        return self._totals.get(CT_BATTERY)
 
     def find_device_name(self, key, default_value):
         """Find device or site name"""
@@ -327,21 +306,10 @@ class MyenergiClient:
         out = out + f"Grid voltage                 : {self.voltage_grid}V\n"
         out = out + f"Grid frequency               : {self.frequency_grid}Hz\n"
         out = out + "\nToday\n"
-        out = (
-            out
-            + f"Energy imported              : {self._history_totals['grid_import']}kWh\n"
-        )
-        out = (
-            out
-            + f"Energy exported              : {self._history_totals['grid_export']}kWh\n"
-        )
-        out = (
-            out
-            + f"Energy generated             : {self._history_totals['generated']}kWh\n"
-        )
-        out = (
-            out + f"Energy green                 : {self._history_totals['green']}kWh\n"
-        )
+        out = out + f"Energy imported              : {self.energy_imported}kWh\n"
+        out = out + f"Energy exported              : {self.energy_exported}kWh\n"
+        out = out + f"Energy generated             : {self.energy_generated}kWh\n"
+        out = out + f"Energy green                 : {self.energy_green}kWh\n"
         out = out + "\n"
         out = out + f"Hub serial number            : {self.serial_number}\n"
         out = out + f"Hub firmware version         : {self.firmware_version}\n"
@@ -353,7 +321,7 @@ class MyenergiClient:
             if device.kind != HARVI:
                 out = out + f"\t{device.energy_total}kWh today\n"
                 for key in device.ct_keys:
-                    out = out + f"\t{key} {device.history_data.get(key, 0)}kWh today\n"
+                    out = out + f"\t{key} {device.history_data.get(key)}kWh today\n"
                 out = out + "\n"
             else:
                 out = out + "\n\n"

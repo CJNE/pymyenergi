@@ -5,6 +5,7 @@ from pymyenergi.connection import Connection
 from . import ZAPPI
 from .base_device import BaseDevice
 from .base_device import name_at
+from .base_device import scaled
 from .export_margin import ExportMarginMixin
 
 _LOGGER = logging.getLogger(__name__)
@@ -130,17 +131,17 @@ class Zappi(ExportMarginMixin, BaseDevice):
     @property
     def supply_voltage(self):
         """Supply voltage in V"""
-        return self._data.get("vol", 0) / 10
+        return scaled(self._data.get("vol"), 10)
 
     @property
     def power_grid(self):
         """Grid power in W"""
-        return self._data.get("grd", 0)
+        return self._data.get("grd")
 
     @property
     def power_generated(self):
         """Generated power in W"""
-        return self._data.get("gen", 0)
+        return self._data.get("gen")
 
     @property
     def status(self):
@@ -210,17 +211,17 @@ class Zappi(ExportMarginMixin, BaseDevice):
     @property
     def energy_boost(self):
         """Device boosted energy from history data"""
-        return self.history_data.get("device_boosted", 0)
+        return self.history_data.get("device_boosted")
 
     @property
     def energy_green(self):
         """Device green energy from history data"""
-        return self.history_data.get("device_green", 0)
+        return self.history_data.get("device_green")
 
     @property
     def energy_total(self):
         """Device total energy from history data"""
-        return self.history_data.get("device_total", 0)
+        return self.history_data.get("device_total")
 
     # @property
     # def boost_start_hour(self):
@@ -345,7 +346,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
         ret = ret + f"  Generated : {self.power_generated}W\n"
         ret = ret + "\n"
         for key in self.ct_keys:
-            ret = ret + f"Energy {key} {self.history_data.get(key, 0)}Wh\n"
+            ret = ret + f"Energy {key} {self.history_data.get(key)}Wh\n"
         ret = ret + "\n"
         if self.boost_amount is None:
             ret = ret + "Boost: not set\n"
