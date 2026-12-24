@@ -120,7 +120,7 @@ The API has no energy history for a Harvi. `energy_total` and `energy_green` (Za
 | `num_phases` | Phase setting: `1`, `3` or `auto` |
 | `priority`, `minimum_green_level` | Priority, and minimum green level in % |
 | `locked`, `lock_when_pluggedin`, `lock_when_unplugged`, `charge_when_locked`, `charge_session_allowed` | Lock settings |
-| `boost_amount`, `smart_boost_amount`, `smart_boost_start_hour`, `smart_boost_start_minute` | Boost settings. Amounts in kWh |
+| `boost_amount`, `smart_boost_amount`, `smart_boost_start_hour`, `smart_boost_start_minute` | Boost settings. Amounts in kWh. The smart boost hour and minute are when it must be ready, despite their names |
 | `power_grid`, `power_generated`, `supply_voltage`, `supply_frequency` | W, W, V and Hz |
 | `smartregs_charge_delay`, `being_tampered_with`, `update_available` | Smart charging delay, cover removed, firmware update |
 | `export_margin` | W, or `None` without the app login. Call `refresh_extra()` first if you made the device yourself |

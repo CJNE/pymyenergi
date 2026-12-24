@@ -1,40 +1,67 @@
 # Backend APIs
 
-pymyenergi talks to three myenergi APIs. None is officially documented: this page describes what the library sends and what it reads from the replies. Fields marked with `?` are best guesses.
+pymyenergi talks to three myenergi APIs. This page lists their endpoints. The fields and status codes in the replies are in [Reply fields and codes](api-fields.md).
 
-| API | Server | Login | Used for |
+| API | Base URL | Login | Used for |
 | --- | --- | --- | --- |
-| [Hub API](#hub-api) | `director.myenergi.net`, then for example `s18.myenergi.net` | Hub serial and API key | All devices and most controls |
-| [Account API](#account-api) | `myaccount.myenergi.com` | App login | Tariff and Libbi settings |
-| [App API](#app-api) | `app-api.s18.myenergi.net` | App login | Zappi and Libbi export margin |
+| [Hub API](#hub-api) | `https://s18.myenergi.net` (differs per hub) | Hub serial and API key | All devices and most controls |
+| [Account API](#account-api) | `https://myaccount.myenergi.com` | App login | Tariff and Libbi settings |
+| [App API](#app-api) | `https://app-api.s18.myenergi.net` | App login | Export margin |
+
+> [!NOTE]
+> myenergi does not document these APIs and can change them without warning. What this page says comes from real replies, the myenergi app and website, and [community notes](https://github.com/twonk/MyEnergi-App-Api). Endpoints under "Not used by the library" were never tried by this project.
+
+**On this page**
+
+- [Hub API](#hub-api): [authentication](#hub-authentication), [read endpoints](#read-endpoints), [commands](#commands)
+- [Account API](#account-api): [authentication](#account-authentication), [endpoints](#account-endpoints)
+- [App API](#app-api)
+- [Timeouts, retries and errors](#timeouts-retries-and-errors)
+
+**Placeholders**
+
+| Placeholder | Meaning |
+| --- | --- |
+| `<serial>` | Serial number of the device |
+| `<id>` | Kind letter and serial number, such as `Z16042300`. `Z` is Zappi, `E` Eddi, `H` Harvi, `L` Libbi |
 
 ## Hub API
 
-**Login:** HTTP Digest, with the hub serial number as username and the API key as password.
+### Hub authentication
 
-**Finding the server:** each hub lives on one server.
+HTTP Digest, with the hub serial number as username and the API key as password.
 
-1. The library asks `https://director.myenergi.net/cgi-jstatus-E`.
+Each hub lives on one server, which the library finds like this:
+
+1. It asks `https://director.myenergi.net/cgi-jstatus-E`.
 2. The reply header `X_MYENERGI-asn` names the server, for example `s18.myenergi.net`.
 3. Later requests go to that server. Every reply repeats the header, so the library follows when a hub moves.
-4. After a timeout, a lost connection or a server error, the library asks the director again.
+4. After a timeout, a lost connection or a server error, it asks the director again.
 
 Only names under `myenergi.net` are accepted, because that server receives the login.
 
-**All requests are `GET`**, also those that change something. `<serial>` is the device serial number and the letter before it is the kind: `Z` Zappi, `E` Eddi, `H` Harvi, `L` Libbi.
+### Read endpoints
 
-### Reading
+All hub requests are `GET`.
 
 | Endpoint | Returns |
 | --- | --- |
-| `/cgi-jstatus-*` | All devices, grouped by kind, plus the hub firmware (`fwv`) and server (`asn`) |
-| `/cgi-jstatus-<letter><serial>` | One device |
-| `/cgi-get-app-key-` | Names of the site (`siteName`) and devices |
-| `/cgi-boost-time-Z<serial>` | Zappi boost timers |
-| `/cgi-jdayhour-<letter><serial>-<year>-<month>-<day>-<hour>-<hours>` | Energy per hour |
-| `/cgi-jday-<letter><serial>-<year>-<month>-<day>-<hour>-0-<minutes>` | Energy per minute |
+| [`/cgi-jstatus-*`](#device-status) | Status of all devices |
+| [`/cgi-jstatus-<id>`](#device-status) | Status of one device |
+| [`/cgi-jdayhour-<id>-...`](#energy-history) | Energy per hour |
+| [`/cgi-jday-<id>-...`](#energy-history) | Energy per minute |
+| [`/cgi-boost-time-<id>`](#boost-timers) | Boost timers |
+| [`/cgi-get-app-key-`](#names) | Names of the site and devices |
+| [`/cgi-set-heater-priority-E<serial>`](#heater-priority) | Heater priority of an Eddi |
 
-`/cgi-jstatus-*` answers like this (shortened):
+#### Device status
+
+```
+GET /cgi-jstatus-*
+GET /cgi-jstatus-<id>
+```
+
+The first returns all devices, grouped by kind, plus the server (`asn`) and hub firmware (`fwv`). Shortened example:
 
 ```json
 [
@@ -44,104 +71,140 @@ Only names under `myenergi.net` are accepted, because that server receives the l
 ]
 ```
 
-### Controlling
+The second returns one device: `{"zappi": [{...}]}`.
 
-A refused command is also HTTP 200, with a `status` other than 0 (for example `-12` for an unknown serial). The library raises an error for this on every hub command (account API writes use a true or false `status` and are not checked). Only the Zappi mode reply has been recorded; other commands are assumed to answer the same way.
+See [Device status fields](api-fields.md#device-status-fields).
+
+#### Energy history
+
+```
+GET /cgi-jdayhour-<id>-<year>-<month>-<day>-<hour>-<hours>
+GET /cgi-jday-<id>-<year>-<month>-<day>-<hour>-0-<minutes>
+```
+
+The date and hour are the start, in UTC. The last number is how many hours or minutes to return. A Harvi has no history.
+
+```json
+{
+  "U16042300": [
+    { "yr": 2021, "mon": 8, "dom": 26, "dow": "Thu", "hr": 10, "imp": 939840, "gep": 252900 }
+  ]
+}
+```
+
+See [Energy history fields](api-fields.md#energy-history-fields).
+
+#### Boost timers
+
+```
+GET /cgi-boost-time-<id>
+```
+
+The library reads this for the Zappi only, into `boost_data`.
+
+```json
+{
+  "boost_times": [
+    { "slt": 11, "bsh": 14, "bsm": 0, "bdh": 0, "bdm": 15, "bdd": "01111111" }
+  ]
+}
+```
+
+See [Boost timer fields](api-fields.md#boost-timer-fields).
+
+#### Names
+
+```
+GET /cgi-get-app-key-
+```
+
+```json
+{
+  "H<hub serial>": [
+    { "key": "siteName", "val": "Home" },
+    { "key": "Z16042300", "val": "Garage" }
+  ]
+}
+```
+
+#### Heater priority
+
+```
+GET /cgi-set-heater-priority-E<serial>
+```
+
+Without values, this command only reads. `hpri` is the heater that goes first and `cpm` the check period in minutes.
+
+```json
+{ "hpri": 1, "cpm": 15 }
+```
+
+### Commands
+
+Commands are also `GET` requests. The hub answers before the device acts:
+
+```json
+{ "status": 0, "statustext": "", "asn": "s18.myenergi.net" }
+```
+
+A refused command is HTTP 200 too, with a `status` other than 0, for example `-12` for an unknown serial number. The library then raises an error. Only the reply to the Zappi mode command has been recorded; the other commands are assumed to answer the same way.
+
+Whether the device carried it out shows later in the status field [`cmt`](api-fields.md#command-result-cmt). The library does not check that field.
+
+#### Zappi
+
+| Endpoint | What it does | Library |
+| --- | --- | --- |
+| `/cgi-zappi-mode-Z<serial>-<mode>-0-0-0000` | Set the [charge mode](api-fields.md#charge-mode-zmo) | `set_charge_mode()`, `stop_charge()` |
+| `/cgi-zappi-mode-Z<serial>-0-10-<kWh>-0000` | Start a boost | `start_boost()` |
+| `/cgi-zappi-mode-Z<serial>-0-11-<kWh>-<HHMM>` | Start a smart boost, ready by a time | `start_smart_boost()` |
+| `/cgi-zappi-mode-Z<serial>-0-2-0-0000` | Stop the boost | `stop_boost()` |
+| `/cgi-set-min-green-Z<serial>-<percent>` | Set the minimum green level | `set_minimum_green_level()` |
+| `/cgi-zappi-phase-setting-Z<serial>-<setting>` | Set the phases: 0 one, 1 three, 2 automatic | `set_phase_setting()` |
+| `/cgi-jlock-<serial>-00000010` | Unlock for this session | `unlock()` |
+| `/cgi-cancel-smartregs-charge-delay-Z<serial>` | Cancel the smart charging regulations delay | `cancel_smartregs_charge_delay()` |
+| `/cgi-set-priority-Z<serial>-<priority>` | Set the device priority | `set_priority()` |
+
+A Zappi 3 is [reported](https://github.com/CJNE/ha-myenergi/issues/944) to accept the mode command and ignore it.
+
+#### Eddi
+
+| Endpoint | What it does | Library |
+| --- | --- | --- |
+| `/cgi-eddi-mode-E<serial>-<mode>` | Set the mode: 0 Stopped, 1 Normal | `set_operating_mode()` |
+| `/cgi-eddi-boost-E<serial>-10-<target>-<minutes>` | Start a boost. Target 1 or 2 is a heater, 11 or 12 a relay | `manual_boost()` |
+| `/cgi-eddi-boost-E<serial>-1-<target>-0` | Cancel the boost | `manual_boost()` with 0 minutes |
+| `/cgi-set-heater-priority-E<serial>-<target>-<cpm>` | Set the heater priority. Send back the `cpm` that was read | `set_heater_priority()` |
+| `/cgi-set-priority-E<serial>-<priority>` | Set the device priority | `set_priority()` |
+
+#### Libbi
+
+| Endpoint | What it does | Library |
+| --- | --- | --- |
+| `/cgi-libbi-mode-L<serial>-<mode>` | Set the mode: 0 Stopped, 1 Normal, 5 Export | `set_operating_mode()` |
+| `/cgi-set-priority-L<serial>-<priority>` | Set the device priority | `set_priority()` |
+
+#### Not used by the library
 
 | Endpoint | What it does |
 | --- | --- |
-| `/cgi-zappi-mode-Z<serial>-<mode>-0-0-0000` | Set the mode: 1 Fast, 2 Eco, 3 Eco+, 4 Stopped |
-| `/cgi-zappi-mode-Z<serial>-0-10-<kWh>-0000` | Start a boost |
-| `/cgi-zappi-mode-Z<serial>-0-11-<kWh>-<HHMM>` | Start a smart boost, ready by a time |
-| `/cgi-zappi-mode-Z<serial>-0-2-0-0000` | Stop the boost |
-| `/cgi-set-min-green-Z<serial>-<percent>` | Set the minimum green level |
-| `/cgi-zappi-phase-setting-Z<serial>-<setting>` | Set the phases: 0 one, 1 three, 2 automatic |
-| `/cgi-jlock-<serial>-00000010` | Unlock the Zappi for this session |
-| `/cgi-cancel-smartregs-charge-delay-Z<serial>` | Cancel the smart charging regulations delay |
-| `/cgi-eddi-mode-E<serial>-<mode>` | Set the mode: 0 Stopped, 1 Normal |
-| `/cgi-eddi-boost-E<serial>-10-<target>-<minutes>` | Start a boost: target 1 or 2 is a heater, 11 or 12 a relay |
-| `/cgi-eddi-boost-E<serial>-1-<target>-0` | Cancel the boost |
-| `/cgi-set-heater-priority-E<serial>` | Read the heater priority and its `cpm` value |
-| `/cgi-set-heater-priority-E<serial>-<target>-<cpm>` | Set the heater priority |
-| `/cgi-libbi-mode-L<serial>-<mode>` | Set the mode: 0 Stopped, 1 Normal, 5 Export |
-| `/cgi-set-priority-<letter><serial>-<priority>` | Set the device priority |
+| `/cgi-jhour-<id>-<year>-<month>-<day>-<hour>` | Read the energy of one hour |
+| `/cgi-boost-time-<id>-<slot>-<start>-<duration>-<days>` | Set a boost timer. Start and duration are in minutes, days as in `bdd` |
+| `/cgi-jlock-<serial>-01000000` | Allow charging on a locked Zappi |
+| `/cgi-batt-discharge-<id>-<state>` | Let a Zappi or Eddi use Libbi battery power. The values of `<state>` are not confirmed |
+| `/cgi-set-app-key-<key>=<value>` | Store a name |
 
-### Device fields
-
-A field can be missing from any reply. The `data` property of a device holds the full reply.
-
-| Field | Devices | Meaning |
-| --- | --- | --- |
-| `sno`, `fwv` | All | Serial number, firmware version |
-| `dat`, `tim` | All | Date and time of the device's last report, probably in UTC |
-| `ectt1` to `ectt6` | All | Name of each CT clamp, such as `Grid`, `Generation`, `Internal Load`, or `None` |
-| `ectp1` to `ectp6` | All | Power of each CT clamp in W |
-| `ect1p` to `ect6p` | All | Phase of each CT clamp |
-| `grd`, `gen` | Zappi, Eddi, Libbi | Grid and generated power in W |
-| `vol`, `frq` | Zappi, Eddi, Libbi | Voltage in 0.1 V, frequency in Hz |
-| `pri`, `pha` | Zappi, Eddi, Libbi | Priority, phase that L1 is connected to |
-| `sta` | Zappi, Eddi, Libbi | Status code, see below |
-| `che` | Zappi, Eddi, Libbi | Energy this session in kWh |
-| `zmo` | Zappi | Charge mode, same numbers as the mode command |
-| `pst` | Zappi | Plug status, see below |
-| `lck` | Zappi | Lock settings, see below |
-| `mgl` | Zappi | Minimum green level in % |
-| `tbk`, `sbk`, `sbh`, `sbm` | Zappi | Boost kWh, smart boost kWh, hour and minute |
-| `phaseSetting` | Zappi | `SINGLE_PHASE`, `THREE_PHASE` or `AUTO` |
-| `zsh` | Zappi | 54, 55 and 56 are smart charging delays |
-| `pwm` | Zappi | Charge signal in 0.01 % |
-| `dst`, `tz` | Zappi, Libbi | Daylight saving time, time zone |
-| `beingTamperedWith` | Zappi | The front cover is removed |
-| `newBootloaderAvailable` | Zappi, Libbi | A firmware update is available |
-| `bsm` | Zappi, Eddi | 1 during a manual boost (Zappi: ?) |
-| `rbt` | Eddi | Remaining boost time |
-| `hno`, `hpri` | Eddi | Active heater, heater priority |
-| `ht1`, `ht2`, `tp1`, `tp2` | Eddi | Probe names and temperatures in °C. 127 means no probe |
-| `hsk` | Eddi | Heatsink temperature in 0.1 °C |
-| `r1a`, `r2a` | Eddi | Relay 1 and 2 active ? |
-| `soc` | Libbi | State of charge in % |
-| `mbc`, `mic` | Libbi | Battery size in Wh, inverter size in W |
-| `lmo` | Libbi | Mode: `STOP`, `BALANCE` (Normal) or `DRAIN` (Export) |
-
-Status (`sta`):
-
-| Code | Zappi | Eddi | Libbi |
-| --- | --- | --- | --- |
-| 0 | ? | ? | Off |
-| 1 | Paused | Paused | On |
-| 2 | ? | ? | Battery Full |
-| 3 | Charging | Diverting | |
-| 4 | Boosting | Boosting | Idle |
-| 5 | Completed | Max temp reached | Charging |
-| 6 | | Stopped | Discharging |
-
-The Libbi has many more codes, mostly faults: see `STATES` in [libbi.py](../pymyenergi/libbi.py).
-
-Plug status (`pst`): `A` disconnected, `B1` connected, `B2` waiting for EV, `C1` ready to charge, `C2` charging, `F` fault.
-
-Lock settings (`lck`) are bits: 1 locked, 2 lock when plugged in, 4 lock when unplugged, 8 charge when locked, 16 charge session allowed.
-
-### Energy history
-
-The reply is `{"U<serial>": [rows]}`, with one row per hour or minute and times in UTC. Energy is in joules: divide by 3,600,000 for kWh. A field that is 0 is left out.
-
-| Field | Meaning |
-| --- | --- |
-| `yr`, `mon`, `dom`, `dow`, `hr`, `min` | Date and time |
-| `imp`, `exp` | Grid import and export |
-| `gep` | Generated |
-| `h1d`, `h2d`, `h3d` | Green energy used by the device. The three are added up |
-| `h1b`, `h2b`, `h3b` | Boosted energy used by the device |
-| `pect1` to `pect6`, `nect1` to `nect6` | Positive and negative energy of each CT clamp |
-| `bcp1`, `bdp1` | Battery charge and discharge |
-| `ivi1`, `ive1` | Inverter import and export |
-| `pvp1` | Solar energy, only used from minute data |
+The app also has commands to register a hub and install firmware. They are left out on purpose, because they can break an installation.
 
 ## Account API
 
-**Login:** the email and password of the myenergi app. The library logs in to myenergi's AWS Cognito user pool (region `eu-west-2`) with [pycognito](https://pypi.org/project/pycognito/) and sends the access token as `Authorization: Bearer <token>`.
+### Account authentication
 
-**Guest accounts:** if you were invited to someone else's location, the library adds `invitationId=<id>` to each request. For your own location leave the parameter out: an empty `invitationId` is refused with HTTP 400 on `Hubs/EnergyProvider` and `GetDualTariffEnergyPrices`.
+The login is the email and password of the myenergi app. The library logs in to myenergi's AWS Cognito user pool (region `eu-west-2`) with [pycognito](https://pypi.org/project/pycognito/) and sends the access token as `Authorization: Bearer <token>`.
+
+**Guest accounts.** If you were invited to someone else's location, the library adds `invitationId=<id>` to each request. For your own location leave the parameter out: an empty `invitationId` is refused with HTTP 400 on `Hubs/EnergyProvider` and `GetDualTariffEnergyPrices`.
+
+### Account endpoints
 
 Replies are wrapped in `{"content": ...}`.
 
@@ -199,18 +262,47 @@ A save failed when the HTTP status is 300 or higher, or `status` is false; `mess
 
 On success `status` is true and `content` holds the schedules.
 
-## App API
+### Charge schedules
 
-The newer backend of the myenergi app, a [tRPC](https://trpc.io) API. It uses the same token as the account API. Replies are wrapped in `{"result": {"data": ...}}`.
-
-The library reads app settings (export margin, Libbi charge target and charge from grid) at most every 5 minutes per device, however often it polls.
+Not used by the library, and taken from [community notes](https://github.com/twonk/MyEnergi-App-Api#account-chargeschedules-api). The website uses these for its schedules page.
 
 | Request | Used for |
 | --- | --- |
-| `GET /device.userDeviceSettings.getSettings?input={"deviceSerialNo":"<serial>"}` | Read a device's settings (`app_settings()`); for the Zappi and Libbi they include `config.exportMargin` |
-| `POST /device.userDeviceSettings.setSettings` | Set the export margin in W |
+| `GET /api/ChargeSchedules/GetAllSchedules` | Schedules per Zappi: `scheduleCharges`, `budgetCharges` and `singleCharges` |
+| `GET /api/Vehicle/UserVehicles` | Vehicle profiles, with `batterySize` (kWh) and `chargeRate` (kW) |
+| `POST /api/ChargeSchedules/SaveSchedules` | Replace all schedules of one type on one Zappi |
 
-The body of the second request, and its reply:
+## App API
+
+The newer backend of the myenergi app, a [tRPC](https://trpc.io) API. It uses the same token as the account API. The server name is fixed to `s18` in the library.
+
+| Kind | Request | Input |
+| --- | --- | --- |
+| Read | `GET /<procedure>?input=<JSON>` | JSON in the address, without spaces |
+| Change | `POST /<procedure>` | JSON body |
+
+Replies are wrapped in `{"result": {"data": ...}}`.
+
+The library reads app settings (export margin, Libbi charge target and charge from grid) at most every 5 minutes per device, however often it polls.
+
+### Read device settings
+
+```
+GET /device.userDeviceSettings.getSettings?input={"deviceSerialNo":"<serial>"}
+```
+
+Library: `app_settings()`. For the Zappi and Libbi, `config.exportMargin` is the export margin in W.
+
+> [!WARNING]
+> The reply may hold PIN codes. Never log or share it.
+
+### Change device settings
+
+```
+POST /device.userDeviceSettings.setSettings
+```
+
+Library: `set_export_margin()`. Send only the settings to change:
 
 ```json
 { "deviceSerialNo": "16042300", "config": { "exportMargin": 100 } }
@@ -220,7 +312,23 @@ The body of the second request, and its reply:
 { "result": { "data": { "success": true, "commandId": "..." } } }
 ```
 
-The server name is fixed to `s18` in the library.
+`exportMargin` is the only setting that was tried.
+
+### Not used by the library
+
+These come from the code of the myenergi app. `serial` stands for `deviceSerialNo`.
+
+| Procedure | Kind | Input | What it does |
+| --- | --- | --- | --- |
+| `device.command.handleZappiBoost` | Change | `serial`, `mode` (`boost` or `cancel`) | Start or stop "Charge now" on a Zappi 3 |
+| `device.command.getStatus` | Read | `serial`, `commandId` | Result of a command |
+| `device.getZappiLockFunction` | Read | `serial` | Lock settings |
+| `device.command.setZappiLockFunction` | Change | `serial`, `lock` | Change the lock settings |
+| `device.info.getLastCharge` | Read | `serial` | Last charging session |
+| `device.config.getSuperSchedule` | Read | `serial` | Smart schedule |
+| `device.config.setAutoSchedule` | Change | `serial`, `kwh`, `readyByTime`, `timezone`, `initiator` | Charge an amount by a time |
+
+Procedures for sharing, grid services, rewards and the phone app itself are left out.
 
 ## Timeouts, retries and errors
 
