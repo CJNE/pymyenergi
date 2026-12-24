@@ -62,3 +62,12 @@ def test_plug_state(pst, plugged_in, is_charging):
     device = zappi({} if pst is None else {"pst": pst})
     assert device.plugged_in is plugged_in
     assert device.is_charging is is_charging
+
+
+@pytest.mark.parametrize("zsh", [[29], {"code": 29}])
+def test_a_list_or_object_as_zsh_does_not_crash(zsh):
+    """A value that is no code at all is no fault and no charge delay."""
+    device = zappi({"zsh": zsh})
+    assert device.fault is None
+    assert device.app_status is None
+    assert device.smartregs_charge_delay == "No Delay"

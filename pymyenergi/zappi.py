@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Hashable
 
 from pymyenergi.connection import Connection
 
@@ -218,7 +219,9 @@ class Zappi(ExportMarginMixin, BaseDevice):
     def fault(self):
         """Text of the current fault, None when there is no fault"""
         zsh = self._data.get("zsh")
-        return ZSH_STATUS[zsh] if zsh in ZSH_FAULTS else None
+        if not isinstance(zsh, Hashable) or zsh not in ZSH_FAULTS:
+            return None
+        return ZSH_STATUS[zsh]
 
     @property
     def plugged_in(self):
@@ -381,6 +384,8 @@ class Zappi(ExportMarginMixin, BaseDevice):
     @property
     def smartregs_charge_delay(self):
         """Smart regs charge delay"""
+        if not isinstance(self.zsh, Hashable):
+            return "No Delay"
         return SMARTREGS_CHARGE_DELAY_STATES.get(self.zsh, "No Delay")
 
     @property
