@@ -1,3 +1,5 @@
+from datetime import UTC
+from datetime import datetime
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
@@ -143,3 +145,30 @@ async def test_totals_include_ct4_to_ct6():
         await client.refresh()
 
     assert client.power_battery == 123
+
+
+async def test_device_missing_from_a_reply_keeps_the_time_it_vanished():
+    """A device that drops out of the replies is kept, with when that began."""
+    both = {"devices": [{"eddi": [{"sno": 1}, {"sno": 2}]}], "keys": {"site": []}}
+    one = {"devices": [{"eddi": [{"sno": 1}]}], "keys": {"site": []}}
+    client = MyenergiClient(conn)
+
+    with patch(
+        "pymyenergi.client.MyenergiClient.fetch_data",
+        side_effect=[both, one, one, both],
+    ):
+        await client.refresh()
+        assert [d.missing_since for d in client.devices.values()] == [None, None]
+
+        before = datetime.now(UTC)
+        await client.refresh()
+        first, since = [d.missing_since for d in client.devices.values()]
+        assert first is None
+        assert before <= since <= datetime.now(UTC)
+
+        # The time it vanished does not move with later replies
+        await client.refresh()
+        assert [d.missing_since for d in client.devices.values()] == [None, since]
+
+        await client.refresh()
+        assert [d.missing_since for d in client.devices.values()] == [None, None]
