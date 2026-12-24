@@ -397,7 +397,7 @@ class BaseDevice(ABC):
 
 
 class SixClampsMixin:
-    """CT4 to CT6, for the Zappi and Libbi."""
+    """CT4 to CT6, for the Zappi, Eddi+ and Libbi."""
 
     _ct_count = 6
 

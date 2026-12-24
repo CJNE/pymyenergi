@@ -5,6 +5,7 @@ from pymyenergi.connection import Connection
 from . import EDDI
 from .base_device import BaseDevice
 from .base_device import MeteredDeviceMixin
+from .base_device import SixClampsMixin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,7 +24,7 @@ BOOST_TARGETS = {"heater1": 1, "heater2": 2, "relay1": 11, "relay2": 12}
 EDDI_MODES = ["Stopped", "Normal"]
 
 
-class Eddi(MeteredDeviceMixin, BaseDevice):
+class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     """Eddi Client for myenergi API."""
 
     def __init__(self, connection: Connection, serialno, data=None) -> None:
@@ -184,6 +185,12 @@ class Eddi(MeteredDeviceMixin, BaseDevice):
         ret = ret + f"CT 1 {self.ct1.name} {self.ct1.power}W\n"
         ret = ret + f"CT 2 {self.ct2.name} {self.ct2.power}W\n"
         ret = ret + f"CT 3 {self.ct3.name} {self.ct3.power}W\n"
+        if self.ct4.name != "None":
+            ret = ret + f"CT 4 {self.ct4.name} {self.ct4.power}W\n"
+        if self.ct5.name != "None":
+            ret = ret + f"CT 5 {self.ct5.name} {self.ct5.power}W\n"
+        if self.ct6.name != "None":
+            ret = ret + f"CT 6 {self.ct6.name} {self.ct6.power}W\n"
         if self.hsk is not None:
             ret = ret + f"Heatsink temperature: {self.hsk}C\n"
         if self.temp_1 != -1:

@@ -103,7 +103,7 @@ class MyenergiClient:
             clamps = [device.ct1, device.ct2]
             if device.kind in [ZAPPI, HARVI, LIBBI]:
                 clamps.append(device.ct3)
-            if device.kind in [ZAPPI, LIBBI]:
+            if device.kind in [ZAPPI, EDDI, LIBBI]:
                 clamps += [device.ct4, device.ct5, device.ct6]
             for clamp in clamps:
                 if clamp.is_assigned:

@@ -147,6 +147,26 @@ async def test_totals_include_ct4_to_ct6():
     assert client.power_battery == 123
 
 
+async def test_totals_include_eddi_ct4_to_ct6():
+    """The extra CT clamps of an Eddi+ count towards the site totals."""
+    eddi = {
+        "sno": 1,
+        "ectt4": "AC Battery",
+        "ectp4": 100,
+        "ectt5": "AC Battery",
+        "ectp5": 20,
+        "ectt6": "AC Battery",
+        "ectp6": 3,
+    }
+    data = {"devices": [{"eddi": [eddi]}], "keys": {"site": []}}
+    client = MyenergiClient(conn)
+
+    with patch("pymyenergi.client.MyenergiClient.fetch_data", return_value=data):
+        await client.refresh()
+
+    assert client.power_battery == 123
+
+
 async def test_device_missing_from_a_reply_keeps_the_time_it_vanished():
     """A device that drops out of the replies is kept, with when that began."""
     both = {"devices": [{"eddi": [{"sno": 1}, {"sno": 2}]}], "keys": {"site": []}}
