@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from pymyenergi.exceptions import MyenergiException
+from pymyenergi.exceptions import UnsupportedCommand
 from pymyenergi.zappi import Zappi
 
 pytestmark = pytest.mark.asyncio
@@ -49,3 +50,75 @@ async def test_accepted_mode_command(reply):
     assert await zappi.set_charge_mode("Fast") is True
 
     assert zappi.charge_mode == "Fast"
+
+
+@pytest.mark.parametrize(
+    "firmware,is_zappi_3,modes",
+    [
+        ("5500S5.826", True, ["Fast", "Eco+"]),
+        ("3560S5.418", False, ["Fast", "Eco", "Eco+", "Stopped"]),
+        ("5100S5.000", False, ["Fast", "Eco", "Eco+", "Stopped"]),
+        (None, False, ["Fast", "Eco", "Eco+", "Stopped"]),
+    ],
+)
+async def test_zappi_3_is_known_by_its_firmware(firmware, is_zappi_3, modes):
+    """Only product code 5500 is a Zappi 3, and it has two charge modes."""
+    zappi = Zappi(AsyncMock(), 16042300, {"fwv": firmware})
+
+    assert zappi.is_zappi_3 is is_zappi_3
+    assert zappi.charge_modes == modes
+
+
+@pytest.mark.parametrize(
+    "command,args",
+    [
+        ("set_charge_mode", ("Fast",)),
+        ("set_charge_mode", ("Eco",)),
+        ("set_charge_mode", ("Stopped",)),
+        ("stop_charge", ()),
+        ("start_boost", (5,)),
+        ("stop_boost", ()),
+        ("start_smart_boost", (5, "07:00")),
+        ("set_phase_setting", ("auto",)),
+    ],
+)
+async def test_zappi_3_command_it_ignores_raises(command, args):
+    """A Zappi 3 answers these with success and does nothing, so none is sent."""
+    connection = AsyncMock()
+    zappi = Zappi(connection, 16042300, {"fwv": "5500S5.826", "zmo": 3})
+
+    with pytest.raises(UnsupportedCommand, match="Zappi 3"):
+        await getattr(zappi, command)(*args)
+
+    connection.get.assert_not_awaited()
+    assert zappi.charge_mode == "Eco+"
+
+
+async def test_zappi_3_boost_says_unsupported_in_any_mode():
+    """In Fast mode a Zappi 3 boost must not tell the user to switch to Eco."""
+    zappi = Zappi(AsyncMock(), 16042300, {"fwv": "5500S5.826", "zmo": 1})
+
+    with pytest.raises(UnsupportedCommand):
+        await zappi.start_boost(5)
+
+
+@pytest.mark.parametrize("zmo,mode", [(1, "Fast"), (3, "eco+")])
+async def test_zappi_3_accepts_the_mode_it_is_already_in(zmo, mode):
+    """Asking for the current mode needs no command, so automations keep running."""
+    connection = AsyncMock()
+    zappi = Zappi(connection, 16042300, {"fwv": "5500S5.826", "zmo": zmo})
+
+    assert await zappi.set_charge_mode(mode) is True
+
+    connection.get.assert_not_awaited()
+
+
+async def test_zappi_2_mode_command_is_still_sent():
+    """Zappi 2 firmware keeps sending the mode command."""
+    connection = AsyncMock()
+    connection.get.return_value = {"status": 0}
+    zappi = Zappi(connection, 16042300, {"fwv": "3560S5.418", "zmo": 3})
+
+    assert await zappi.set_charge_mode("Fast") is True
+
+    connection.get.assert_awaited_once_with("/cgi-zappi-mode-Z16042300-1-0-0-0000")

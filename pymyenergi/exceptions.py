@@ -84,6 +84,12 @@ class WrongAppCredentials(WrongCredentials):
     pass
 
 
+class UnsupportedCommand(MyenergiException):
+    """The device ignores this command, so it was not sent."""
+
+    pass
+
+
 class TimeoutException(MyenergiException):
     """Class of exceptions for incomplete credentials."""
 

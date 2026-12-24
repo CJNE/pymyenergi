@@ -7,6 +7,7 @@ from . import ZAPPI
 from .base_device import BaseDevice
 from .base_device import MeteredDeviceMixin
 from .base_device import SixClampsMixin
+from .exceptions import UnsupportedCommand
 from .export_margin import ExportMarginMixin
 
 _LOGGER = logging.getLogger(__name__)
@@ -417,8 +418,26 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         ret = ret + self._show_export_margin()
         return ret
 
+    @property
+    def is_zappi_3(self):
+        """Is this a Zappi 3, told by the product code starting its firmware version"""
+        return str(self.firmware_version).startswith("5500S")
+
+    @property
+    def charge_modes(self):
+        """The charge modes this Zappi has"""
+        if self.is_zappi_3:
+            return ["Fast", "Eco+"]
+        return CHARGE_MODES[1:]
+
+    def _refuse_on_zappi_3(self):
+        """Raise for a command that a Zappi 3 accepts and then ignores"""
+        if self.is_zappi_3:
+            raise UnsupportedCommand("A Zappi 3 ignores this command")
+
     async def _send_mode_command(self, values):
         """Send a mode or boost command"""
+        self._refuse_on_zappi_3()
         await self._send_command(f"/cgi-zappi-mode-Z{self._serialno}-{values}")
 
     async def stop_charge(self):
@@ -434,6 +453,9 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     async def set_charge_mode(self, mode):
         """Set charge mode, one of Fast, Eco, Eco+ or Stopped"""
         mode_int = CHARGE_MODES.index(mode.capitalize())
+        # A Zappi 3 ignores the command, but it may already be in this mode
+        if self.is_zappi_3 and CHARGE_MODES[mode_int] == self.charge_mode:
+            return True
         await self._send_mode_command(f"{mode_int}-0-0-0000")
         # Set local data if successful
         self._data["zmo"] = mode_int
@@ -453,6 +475,7 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
             raise ValueError(
                 f"Phase setting must be one of 1, 3 or auto, got {phase!r}"
             )
+        self._refuse_on_zappi_3()
         await self._send_command(
             f"/cgi-zappi-phase-setting-Z{self._serialno}-{phasesetting_int}"
         )
@@ -462,6 +485,8 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     async def start_boost(self, amount):
         """Start boost"""
+        # Before the mode check: changing mode would not make boost work
+        self._refuse_on_zappi_3()
         if self.charge_mode not in ["Eco", "Eco+"]:
             return False
         await self._send_mode_command(f"0-10-{int(amount)}-0000")

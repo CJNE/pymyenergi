@@ -12,6 +12,7 @@ import pytest
 
 from pymyenergi.cli import cli
 from pymyenergi.cli import main
+from pymyenergi.exceptions import UnsupportedCommand
 
 
 def arguments(command, action=None, arg=(), serial="24047164"):
@@ -268,6 +269,30 @@ async def test_refused_action_exits_with_an_error(
 
     assert isinstance(exit_.value.code, str)
     assert "Could not" in exit_.value.code
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action", "arg", "method"),
+    [
+        ("mode", ["Stopped"], "set_charge_mode"),
+        ("stop", [], "stop_charge"),
+        ("boost", ["10"], "start_boost"),
+        ("smart-boost", ["10", "07:00"], "start_smart_boost"),
+    ],
+)
+async def test_unsupported_action_exits_with_the_reason(
+    action, arg, method, libbi, capsys
+):
+    """A command the device ignores ends with one line saying so, not a traceback."""
+    error = UnsupportedCommand("A Zappi 3 ignores this command")
+    setattr(libbi, method, AsyncMock(side_effect=error))
+
+    with pytest.raises(SystemExit) as exit_:
+        await main(arguments("zappi", action, arg))
+
+    assert exit_.value.code == "A Zappi 3 ignores this command"
     assert capsys.readouterr().out == ""
 
 

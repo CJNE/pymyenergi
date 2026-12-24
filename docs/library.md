@@ -121,6 +121,8 @@ The API has no energy history for a Harvi. `energy_total` and `energy_green` (Za
 | `plugged_in`, `is_charging` | `True`, `False`, or `None` when unknown |
 | `plug_status` | EV Disconnected, EV Connected, Waiting for EV, EV ready to charge, Charging or Fault |
 | `charge_mode` | Fast, Eco, Eco+ or Stopped |
+| `charge_modes` | The modes this charger has: those four, or Fast and Eco+ on a Zappi 3 |
+| `is_zappi_3` | `True` for a Zappi 3, told by its firmware version (`5500S...`) |
 | `charge_added` | kWh added this session |
 | `num_phases` | Phase setting: `1`, `3` or `auto` |
 | `priority`, `minimum_green_level` | Priority, and minimum green level in % |
@@ -140,6 +142,8 @@ The API has no energy history for a Harvi. `energy_total` and `energy_green` (Za
 | `unlock()` | Allow the current charge session |
 | `cancel_smartregs_charge_delay()` | Cancel the smart charging delay |
 | `set_export_margin(watts)` | 0 to 10000 in steps of 50. Needs the app login |
+
+A Zappi 3 [accepts some commands and ignores them](https://github.com/CJNE/ha-myenergi/issues/944). The library does not send those, and raises `UnsupportedCommand`: changing the mode, stopping, starting or stopping a boost or smart boost, and the phase setting. Asking for the mode it is already in succeeds. Controlling a Zappi 3 is not supported yet.
 
 ### Eddi
 
@@ -229,6 +233,7 @@ With several hubs on one account, the first one is used. You can also make `Hub(
 from pymyenergi.exceptions import (
     MyenergiException,
     TimeoutException,
+    UnsupportedCommand,
     WrongAppCredentials,
     WrongCredentials,
 )
@@ -243,7 +248,7 @@ except MyenergiException as err:
     ...  # temporary problem (including TimeoutException), try again later
 ```
 
-`WrongAppCredentials` is a `WrongCredentials`, so catch it first. All are a `MyenergiException`, whose `message` holds the reason:
+`WrongAppCredentials` is a `WrongCredentials`, so catch it first. `UnsupportedCommand` means the device would ignore the command, so trying again does not help. All are a `MyenergiException`, whose `message` holds the reason:
 
 | Message | Meaning |
 | --- | --- |
@@ -254,6 +259,7 @@ except MyenergiException as err:
 | `APP_LOGIN_REFUSED`, `APP_LOGIN_REFUSED: ...` | The app login needs the user: wrong password, MFA or a forced password change |
 | `APP_LOGIN_ERROR: ...` | Signing in or renewing the app login failed, try again later |
 | `COMMAND_REFUSED_<status>` | The hub refused a command |
+| `A Zappi 3 ignores this command` | Raised as `UnsupportedCommand`. Nothing was sent |
 | `HUB_REPLY_NOT_JSON`, `APP_REPLY_NOT_JSON`, `APP_REPLY_UNEXPECTED`, `Unexpected response from ...` | The API answered something else than expected |
 
 The export margin of a Zappi or Libbi is optional: if reading it fails, even because the app login is refused, `refresh()` logs a warning and keeps the last value.
