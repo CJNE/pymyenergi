@@ -1,8 +1,12 @@
 import logging
+from time import monotonic
 
 from .exceptions import MyenergiException
 
 _LOGGER = logging.getLogger(__name__)
+
+# Seconds between reads. The margin only changes when someone changes it.
+EXPORT_MARGIN_MAX_AGE = 3600
 
 
 class ExportMarginMixin:
@@ -13,10 +17,21 @@ class ExportMarginMixin:
     `_connection`, `_serialno` and an `_extra_data` dict.
     """
 
+    _export_margin_read_at = None
+
     async def _refresh_export_margin(self):
-        """Read the export margin from the app, if there is an app login"""
+        """Read the export margin from the app, if there is an app login.
+
+        Every poll calls this, so it asks the app at most once an hour, also
+        after a failed read.
+        """
         if not (self._connection.app_email and self._connection.app_password):
             return
+        now = monotonic()
+        last = self._export_margin_read_at
+        if last is not None and now - last < EXPORT_MARGIN_MAX_AGE:
+            return
+        self._export_margin_read_at = now
         try:
             settings = await self._connection.trpc_get(
                 "device.userDeviceSettings.getSettings",
@@ -35,7 +50,10 @@ class ExportMarginMixin:
 
     @property
     def export_margin(self):
-        """Export margin in W, None unless app credentials are provided"""
+        """Export margin in W, None unless app credentials are provided.
+
+        A change made in the myenergi app shows within an hour.
+        """
         if self._connection.app_email and self._connection.app_password:
             return self._extra_data.get("exportMargin")
         return None
