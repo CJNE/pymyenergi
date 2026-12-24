@@ -75,7 +75,7 @@ ZSH_STATUS = {
 }
 # `zsh` codes that mean something is wrong
 ZSH_FAULTS = {*range(21, 35), 50, 57, 58}
-# The app's text by `sta`, used for zsh 6 when a charge is allowed
+# The app's text by `sta`, used without zsh, and for zsh 6 when a charge is allowed
 ZSH_6_STATUS = {
     1: "waiting for surplus",
     2: "waiting for surplus",
@@ -211,6 +211,8 @@ class Zappi(ExportMarginMixin, BaseDevice):
             if self.locked and not self.charge_session_allowed:
                 return "zappi locked"
             return self._name_of("sta", ZSH_6_STATUS) or "waiting for ev"
+        if zsh is None:
+            return self._name_of("sta", ZSH_6_STATUS)
         return self._name_of("zsh", ZSH_STATUS)
 
     @property

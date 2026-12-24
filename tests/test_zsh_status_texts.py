@@ -34,3 +34,11 @@ def test_app_status_is_the_app_text(zsh, expected):
 def test_zsh_6_fallback_is_the_app_text(data, expected):
     """With zsh 6 and a charge allowed the app words `sta` this way."""
     assert Zappi(AsyncMock(), 16042300, data).app_status == expected
+
+
+@pytest.mark.parametrize(
+    "sta,expected", [(1, "waiting for surplus"), (3, "charging..."), (5, "ev is full")]
+)
+def test_without_zsh_the_app_status_comes_from_sta(sta, expected):
+    """Firmware that sends no zsh gets the app's text for `sta`."""
+    assert Zappi(AsyncMock(), 16042300, {"sta": sta}).app_status == expected
