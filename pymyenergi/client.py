@@ -226,6 +226,7 @@ class MyenergiClient:
         data = await self.fetch_data()
         self._data = data["devices"]
         self._keys = data["keys"]
+        seen = set()
         for grp in self._data:
             keys = list(grp.keys())
             key = keys[0]
@@ -240,6 +241,7 @@ class MyenergiClient:
             devices = grp[key]
             for device_data in devices:
                 serial = device_data.get("sno")
+                seen.add(serial)
                 existing_device = self.devices.get(serial, None)
                 if existing_device is None:
                     existing_device = device_factory(
@@ -266,7 +268,23 @@ class MyenergiClient:
                 # this is the bit that requires OAuth
                 if existing_device.kind in (LIBBI, ZAPPI):
                     await existing_device.refresh_extra()
+        self._mark_missing(seen)
         self._calculate_totals()
+
+    def _mark_missing(self, seen):
+        """Note since when a device is left out, logging each change once."""
+        for serial, device in self.devices.items():
+            if serial in seen:
+                if device.missing_since is not None:
+                    _LOGGER.info(
+                        f"{device.kind} {serial} is back in the myenergi reply"
+                    )
+                    device.missing_since = None
+            elif device.missing_since is None:
+                _LOGGER.info(
+                    f"{device.kind} {serial} is missing from the myenergi reply"
+                )
+                device.missing_since = datetime.now(UTC)
 
     async def refresh_history_today(self):
         today = datetime.now(UTC)
