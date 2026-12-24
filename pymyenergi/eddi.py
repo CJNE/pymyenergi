@@ -4,6 +4,7 @@ from pymyenergi.connection import Connection
 
 from . import EDDI
 from .base_device import BaseDevice
+from .base_device import scaled
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,32 +80,32 @@ class Eddi(BaseDevice):
     @property
     def supply_voltage(self):
         """Supply voltage in V"""
-        return self._data.get("vol", 0) / 10
+        return scaled(self._data.get("vol"), 10)
 
     @property
     def consumed_session(self):
         """Energy diverted this session kWh"""
-        return self._data.get("che", 0)
+        return self._data.get("che")
 
     @property
     def power_grid(self):
         """Grid power in W"""
-        return self._data.get("grd", 0)
+        return self._data.get("grd")
 
     @property
     def power_generated(self):
         """Generated power in W"""
-        return self._data.get("gen", 0)
+        return self._data.get("gen")
 
     @property
     def energy_total(self):
         """Device total energy from history data"""
-        return self.history_data.get("device_total", 0)
+        return self.history_data.get("device_total")
 
     @property
     def energy_green(self):
         """Device green energy from history data"""
-        return self.history_data.get("device_green", 0)
+        return self.history_data.get("device_green")
 
     def _probe_temp(self, key):
         """Probe temperature, -1 if no probe is connected"""
@@ -245,5 +246,5 @@ class Eddi(BaseDevice):
         if self.temp_2 != -1:
             ret = ret + f"Temp {self.temp_name_2}: {self.temp_2}C\n"
         for key in self.ct_keys:
-            ret = ret + f"Energy {key} {self.history_data.get(key, 0)}Wh\n"
+            ret = ret + f"Energy {key} {self.history_data.get(key)}Wh\n"
         return ret
