@@ -1,4 +1,5 @@
 import logging
+from time import monotonic
 
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
@@ -8,6 +9,7 @@ from . import LIBBI
 from .base_device import BaseDevice
 from .base_device import scaled
 from .export_margin import ExportMarginMixin
+from .export_margin import app_read_due
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -100,6 +102,9 @@ LIBBI_MODE_CONFIG = {
 class Libbi(ExportMarginMixin, BaseDevice):
     """Libbi Client for myenergi API."""
 
+    _app_settings_read_at = None
+    _app_settings_failed = False
+
     def __init__(self, connection: Connection, serialno, data=None) -> None:
         self.history_data = {}
         self._extra_data = {}
@@ -108,12 +113,20 @@ class Libbi(ExportMarginMixin, BaseDevice):
     async def refresh_extra(self):
         # only refresh this data if we have app credentials
         if self._connection.app_email and self._connection.app_password:
-            # A failing app login must not stop the hub data from being read
-            try:
-                await self._refresh_app_settings()
-            except MyenergiException as e:
-                _LOGGER.warning(f"Could not fetch the libbi app settings: {e}")
-                return
+            # Every poll calls this; the app is asked every 5 minutes at most
+            if app_read_due(self._app_settings_read_at):
+                self._app_settings_read_at = monotonic()
+                # A failing app login must not stop the hub data from being read
+                try:
+                    await self._refresh_app_settings()
+                except MyenergiException as e:
+                    level = (
+                        logging.DEBUG if self._app_settings_failed else logging.WARNING
+                    )
+                    _LOGGER.log(level, f"Could not fetch the libbi app settings: {e}")
+                    self._app_settings_failed = True
+                    return
+                self._app_settings_failed = False
 
             await self._refresh_export_margin()
 
