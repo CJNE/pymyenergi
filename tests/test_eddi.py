@@ -35,3 +35,16 @@ def test_probe_reading_127_means_no_probe():
     assert eddi.temp_2 == 48
     assert "Temp" in eddi.show()  # probe 2 is listed
     assert "127" not in eddi.show()  # probe 1 is not
+
+
+def test_eddi_plus_has_ct4_to_ct6():
+    """An Eddi+ sends three more clamps; they are read like the first three."""
+    eddi = Eddi(None, 1, {"ectt4": "Grid", "ectp4": 572, "ectt6": "Grid"})
+    assert eddi.ct4.name == "Grid"
+    assert eddi.ct4.power == 572
+    assert eddi.ct5.name == "None"
+    assert eddi.ct6.power is None
+    assert eddi.ct_keys == {"ct_grid": 2}
+    assert eddi.ct_groups == {"ct_grid": 572}
+    assert "CT 4 Grid 572W" in eddi.show()
+    assert "CT 5" not in eddi.show()
