@@ -46,12 +46,13 @@ def test_unknown_value_is_warned_once(caplog, device_class, key, value, read, re
     assert device.kind in message
 
 
-def test_unknown_sta_is_warned_when_app_status_falls_back_to_it(caplog):
+@pytest.mark.parametrize("sta", [9, 99])
+def test_unknown_sta_is_warned_when_app_status_falls_back_to_it(caplog, sta):
     """zsh 6 reads sta: an unknown one is reported, once, under sta and not zsh."""
-    zappi = Zappi(None, 1, {"zsh": 6, "sta": 99})
+    zappi = Zappi(None, 1, {"zsh": 6, "sta": sta})
     assert zappi.app_status == "Waiting for EV"
     [message] = warnings(caplog)
-    assert "sta=99" in message
+    assert f"sta={sta}" in message
     # status reads the same value: no second warning
     assert zappi.status is None
     assert len(warnings(caplog)) == 1
@@ -73,7 +74,18 @@ def test_a_new_unknown_value_is_warned_again(caplog):
     assert len(warnings(caplog)) == 2
 
 
-@pytest.mark.parametrize("data", [{}, {"sta": None, "zmo": None, "pst": None}])
+EMPTY_KEYS = ["sta", "zmo", "zsh", "pst", "phaseSetting", "lmo"]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {},
+        dict.fromkeys(EMPTY_KEYS),
+        dict.fromkeys(EMPTY_KEYS, ""),
+        {"zsh": 6, "sta": ""},
+    ],
+)
 def test_missing_values_are_not_warned(caplog, data):
     """A key the API leaves out, or sends empty, is not an unknown value."""
     zappi = Zappi(None, 1, data)

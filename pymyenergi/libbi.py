@@ -300,7 +300,7 @@ class Libbi(ExportMarginMixin, BaseDevice):
             if LIBBI_MODE_CONFIG[k]["mode_name"] == mode:
                 return k
         # Only warn about what the Libbi sent, not about the caller's own text
-        if mode is not None and mode == self._data.get("lmo"):
+        if mode not in (None, "") and mode == self._data.get("lmo"):
             self._warn_unknown_value("lmo", mode)
         return "???"
 
