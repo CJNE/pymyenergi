@@ -96,6 +96,8 @@ class BaseDevice(ABC):
         self._data = data or {}
         self._name = None
         self._warned_values = set()
+        # Set while the hub's replies leave this device out: its data is old
+        self.missing_since = None
         self.is_vhub_enabled = self._data.get("isVHubEnabled", False)
         self.ct_groups = {}
         self.refresh_ct_groups()
