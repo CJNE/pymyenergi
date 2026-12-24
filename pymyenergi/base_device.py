@@ -350,13 +350,14 @@ class BaseDevice(ABC):
     @data.setter
     def data(self, value):
         """Set all device data"""
-        self._data = value
-        # Forget warned values that are gone, to warn again when they come back
+        # Forget warned values that are gone, to warn again when they come back.
+        # The old data counts too: a command may have replaced the value there.
         self._warned_values = {
             (key, seen)
             for key, seen in self._warned_values
-            if repr(value.get(key)) == seen
+            if repr(self._data.get(key)) == seen and repr(value.get(key)) == seen
         }
+        self._data = value
         self.is_vhub_enabled = value.get("isVHubEnabled", False)
         self.refresh_ct_groups()
 
