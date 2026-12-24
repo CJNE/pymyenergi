@@ -4,7 +4,7 @@ from pymyenergi.connection import Connection
 
 from . import EDDI
 from .base_device import BaseDevice
-from .base_device import scaled
+from .base_device import MeteredDeviceMixin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ BOOST_TARGETS = {"heater1": 1, "heater2": 2, "relay1": 11, "relay2": 12}
 EDDI_MODES = ["Stopped", "Normal"]
 
 
-class Eddi(BaseDevice):
+class Eddi(MeteredDeviceMixin, BaseDevice):
     """Eddi Client for myenergi API."""
 
     def __init__(self, connection: Connection, serialno, data=None) -> None:
@@ -44,17 +44,6 @@ class Eddi(BaseDevice):
         return self._data.get("hpri", 1)
 
     @property
-    def ct_keys(self):
-        """Return CT key names that are not none"""
-        keys = {}
-        for i in range(3):
-            ct = getattr(self, f"ct{i + 1}")
-            if ct.name_as_key == "ct_none":
-                continue
-            keys[ct.name_as_key] = keys.get(ct.name_as_key, 0) + 1
-        return keys
-
-    @property
     def hsk(self):
         """Heatsink temperature"""
         val = self._data.get("hsk", None)
@@ -73,39 +62,9 @@ class Eddi(BaseDevice):
         return self._name_of("sta", STATES, 1)
 
     @property
-    def supply_frequency(self):
-        """Supply frequency in Hz"""
-        return self._data.get("frq")
-
-    @property
-    def supply_voltage(self):
-        """Supply voltage in V"""
-        return scaled(self._data.get("vol"), 10)
-
-    @property
     def consumed_session(self):
         """Energy diverted this session kWh"""
         return self._data.get("che")
-
-    @property
-    def power_grid(self):
-        """Grid power in W"""
-        return self._data.get("grd")
-
-    @property
-    def power_generated(self):
-        """Generated power in W"""
-        return self._data.get("gen")
-
-    @property
-    def energy_total(self):
-        """Device total energy from history data"""
-        return self.history_data.get("device_total")
-
-    @property
-    def energy_green(self):
-        """Device green energy from history data"""
-        return self.history_data.get("device_green")
 
     def _probe_temp(self, key):
         """Probe temperature, -1 if no probe is connected"""
@@ -156,11 +115,6 @@ class Eddi(BaseDevice):
         return self._data.get("bsm", 0) == 1
 
     # CT1 and CT2 are defined in base device
-    @property
-    def ct3(self):
-        """Current transformer 3"""
-        return self._create_ct(3)
-
     # The following properties are unknown, names might change
     @property
     def r1a(self):
@@ -196,12 +150,6 @@ class Eddi(BaseDevice):
         await self._send_command(
             f"/cgi-eddi-boost-E{self._serialno}-{action}-{target_int}-{minutes}"
         )
-        return True
-
-    async def set_priority(self, priority):
-        """Set device priority"""
-        await self._send_command(f"/cgi-set-priority-E{self._serialno}-{int(priority)}")
-        self._data["pri"] = int(priority)
         return True
 
     async def set_heater_priority(self, target: str):

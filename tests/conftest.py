@@ -106,5 +106,4 @@ def clock_fixture(monkeypatch):
     """A clock for the app reads that the test moves forward by hand, in seconds."""
     now = [1000.0]
     monkeypatch.setattr("pymyenergi.export_margin.monotonic", lambda: now[0])
-    monkeypatch.setattr("pymyenergi.libbi.monotonic", lambda: now[0])
     return now

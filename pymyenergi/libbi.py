@@ -1,15 +1,15 @@
 import logging
-from time import monotonic
 
 from pymyenergi.connection import Connection
-from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import unexpected_response
 
 from . import LIBBI
 from .base_device import BaseDevice
+from .base_device import MeteredDeviceMixin
+from .base_device import SixClampsMixin
 from .base_device import scaled
+from .export_margin import AppRead
 from .export_margin import ExportMarginMixin
-from .export_margin import app_read_due
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,34 +99,21 @@ LIBBI_MODE_CONFIG = {
 """The myenergi app defines other modes as well (capture, charge, match), but these cannot be set"""
 
 
-class Libbi(ExportMarginMixin, BaseDevice):
+class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     """Libbi Client for myenergi API."""
-
-    _app_settings_read_at = None
-    _app_settings_failed = False
 
     def __init__(self, connection: Connection, serialno, data=None) -> None:
         self.history_data = {}
         self._extra_data = {}
+        self._app_settings_read = AppRead("libbi app settings", _LOGGER)
         super().__init__(connection, serialno, data)
 
     async def refresh_extra(self):
         # only refresh this data if we have app credentials
         if self._connection.app_email and self._connection.app_password:
-            # Every poll calls this; the app is asked every 5 minutes at most
-            if app_read_due(self._app_settings_read_at):
-                self._app_settings_read_at = monotonic()
-                # A failing app login must not stop the hub data from being read
-                try:
-                    await self._refresh_app_settings()
-                except MyenergiException as e:
-                    level = (
-                        logging.DEBUG if self._app_settings_failed else logging.WARNING
-                    )
-                    _LOGGER.log(level, f"Could not fetch the libbi app settings: {e}")
-                    self._app_settings_failed = True
-                    return
-                self._app_settings_failed = False
+            # A failing app login must not stop the hub data from being read
+            if not await self._app_settings_read.run(self._refresh_app_settings):
+                return
 
             await self._refresh_export_margin()
 
@@ -176,70 +163,9 @@ class Libbi(ExportMarginMixin, BaseDevice):
         return self._data.get("lmo", 1)
 
     @property
-    def ct_keys(self):
-        """Return CT key names that are not none"""
-        keys = {}
-        for i in range(6):
-            ct = getattr(self, f"ct{i + 1}")
-            if ct.name_as_key == "ct_none":
-                continue
-            keys[ct.name_as_key] = keys.get(ct.name_as_key, 0) + 1
-        return keys
-
-    @property
-    def ct3(self):
-        """Current transformer 3"""
-        return self._create_ct(3)
-
-    @property
-    def ct4(self):
-        """Current transformer 4"""
-        return self._create_ct(4)
-
-    @property
-    def ct5(self):
-        """Current transformer 4"""
-        return self._create_ct(5)
-
-    @property
-    def ct6(self):
-        """Current transformer 4"""
-        return self._create_ct(6)
-
-    @property
-    def supply_frequency(self):
-        """Supply frequency in Hz"""
-        return self._data.get("frq")
-
-    @property
-    def supply_voltage(self):
-        """Supply voltage in V"""
-        return scaled(self._data.get("vol"), 10)
-
-    @property
     def consumed_session(self):
         """Energy diverted this session kWh"""
         return self._data.get("che")
-
-    @property
-    def power_grid(self):
-        """Grid power in W"""
-        return self._data.get("grd")
-
-    @property
-    def power_generated(self):
-        """Generated power in W"""
-        return self._data.get("gen")
-
-    @property
-    def energy_total(self):
-        """Device total energy from history data"""
-        return self.history_data.get("device_total")
-
-    @property
-    def energy_green(self):
-        """Device green energy from history data"""
-        return self.history_data.get("device_green")
 
     @property
     def state_of_charge(self):
@@ -338,14 +264,6 @@ class Libbi(ExportMarginMixin, BaseDevice):
             return True
         else:
             return False
-
-    async def set_priority(self, priority):
-        """Set device priority"""
-        await self._send_command(
-            f"/cgi-set-priority-{self.prefix}{self._serialno}-{int(priority)}"
-        )
-        self._data["pri"] = int(priority)
-        return True
 
     async def set_charge_target(self, charge_target: float):
         """Set charge target"""

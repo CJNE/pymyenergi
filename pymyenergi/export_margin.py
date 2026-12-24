@@ -14,6 +14,35 @@ def app_read_due(read_at):
     return read_at is None or monotonic() - read_at >= APP_SETTINGS_INTERVAL
 
 
+class AppRead:
+    """Timing and warnings of one kind of app settings read of one device.
+
+    The read is due every 5 minutes, also after a failed one. A failure is
+    warned about once, until a read works again.
+    """
+
+    def __init__(self, what, logger):
+        self._what = what
+        self._logger = logger
+        self._read_at = None
+        self._has_failed = False
+
+    async def run(self, read):
+        """Await `read()` if it is due. Returns False if it failed just now."""
+        if not app_read_due(self._read_at):
+            return True
+        self._read_at = monotonic()
+        try:
+            await read()
+        except MyenergiException as e:
+            level = logging.DEBUG if self._has_failed else logging.WARNING
+            self._logger.log(level, f"Could not fetch the {self._what}: {e}")
+            self._has_failed = True
+            return False
+        self._has_failed = False
+        return True
+
+
 class ExportMarginMixin:
     """Export margin setting, shared by Zappi and Libbi.
 
@@ -22,31 +51,24 @@ class ExportMarginMixin:
     `_connection`, `_serialno` and an `_extra_data` dict.
     """
 
-    _export_margin_read_at = None
-    _export_margin_failed = False
+    _export_margin_read = None
 
     async def _refresh_export_margin(self):
         """Read the export margin from the app, if there is an app login.
 
-        Every poll calls this, so it asks the app at most every 5 minutes, also
-        after a failed read. A failure is warned about once, until a read works.
+        Every poll calls this; see AppRead for how often the app is asked.
         """
         if not (self._connection.app_email and self._connection.app_password):
             return
-        if not app_read_due(self._export_margin_read_at):
-            return
-        self._export_margin_read_at = monotonic()
-        try:
-            settings = await self._connection.trpc_get(
-                "device.userDeviceSettings.getSettings",
-                {"deviceSerialNo": str(self._serialno)},
-            )
-        except MyenergiException as e:
-            level = logging.DEBUG if self._export_margin_failed else logging.WARNING
-            _LOGGER.log(level, f"Could not fetch the export margin: {e}")
-            self._export_margin_failed = True
-            return
-        self._export_margin_failed = False
+        if self._export_margin_read is None:
+            self._export_margin_read = AppRead("export margin", _LOGGER)
+        await self._export_margin_read.run(self._read_export_margin)
+
+    async def _read_export_margin(self):
+        settings = await self._connection.trpc_get(
+            "device.userDeviceSettings.getSettings",
+            {"deviceSerialNo": str(self._serialno)},
+        )
         # A reply of the wrong type leaves the margin unknown
         if not isinstance(settings, dict):
             settings = {}

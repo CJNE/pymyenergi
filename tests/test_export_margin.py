@@ -189,3 +189,12 @@ async def test_show_prints_it(device_class):
     await device.refresh_extra()
 
     assert "Export margin: 150W" in device.show()
+
+
+def test_app_read_due_is_still_there(clock):
+    """Released in 0.3.3, so callers may import it."""
+    from pymyenergi.export_margin import app_read_due
+
+    assert app_read_due(None)
+    assert not app_read_due(clock[0] - 299)
+    assert app_read_due(clock[0] - 300)
