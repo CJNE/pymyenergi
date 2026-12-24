@@ -349,6 +349,7 @@ class Libbi(ExportMarginMixin, BaseDevice):
 
     async def set_charge_target(self, charge_target: float):
         """Set charge target"""
+        charge_target = int(charge_target)
         if self._connection.app_email and self._connection.app_password:
             await self._connection.put(
                 f"/api/AccountAccess/{self._serialno}/TargetEnergy?targetEnergy={charge_target}",
