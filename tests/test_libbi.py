@@ -90,15 +90,47 @@ BAD_APP_REPLIES = [
 
 
 @pytest.mark.parametrize(("mode", "target"), BAD_APP_REPLIES)
-async def test_malformed_app_reply_keeps_the_last_values(mode, target, caplog):
+async def test_malformed_app_reply_keeps_the_last_values(mode, target, caplog, clock):
     """A wrong-shaped app reply does not stop the refresh: it warns and keeps what was read before."""
     conn = ReadConnection(hub_id="hub1")
     libbi = Libbi(conn, 24047164, {"sno": 24047164})
     await libbi.refresh_extra()
     conn.get = AsyncMock(side_effect=[mode, target])
+    clock[0] += 300
 
     await libbi.refresh_extra()
 
     assert libbi.charge_from_grid is True
     assert libbi.charge_target == 5.0
     assert "Could not fetch the libbi app settings" in caplog.text
+
+
+async def test_app_settings_are_read_every_five_minutes(clock):
+    """Every poll calls refresh_extra, but the app settings are read every 5 minutes."""
+    conn = ReadConnection(hub_id="hub1")
+    libbi = Libbi(conn, 24047164, {"sno": 24047164})
+    await libbi.refresh_extra()
+
+    clock[0] += 299
+    await libbi.refresh_extra()
+    assert len(conn.urls) == 2
+
+    clock[0] += 1
+    await libbi.refresh_extra()
+    assert len(conn.urls) == 4
+
+
+async def test_failing_app_settings_warn_once(clock, caplog):
+    """A broken app server is not asked on every poll, and is reported once."""
+    conn = ReadConnection(hub_id="hub1")
+    conn.get = AsyncMock(side_effect=WrongAppCredentials())
+    libbi = Libbi(conn, 24047164, {"sno": 24047164})
+
+    await libbi.refresh_extra()
+    await libbi.refresh_extra()
+    assert conn.get.await_count == 1
+
+    clock[0] += 300
+    await libbi.refresh_extra()
+    assert conn.get.await_count == 2
+    assert caplog.text.count("Could not fetch the libbi app settings") == 1
