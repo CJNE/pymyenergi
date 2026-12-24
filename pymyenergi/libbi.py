@@ -153,11 +153,8 @@ class Libbi(ExportMarginMixin, BaseDevice):
     @property
     def status(self):
         """Get current known status"""
-        code = self._data.get("sta", 1)
-        if code in STATES:
-            return STATES[code]
         # Unknown code: None, like the Zappi and Eddi
-        return None
+        return self._name_of("sta", STATES, 1)
 
     @property
     def local_mode(self):
@@ -302,6 +299,9 @@ class Libbi(ExportMarginMixin, BaseDevice):
         for k in LIBBI_MODE_CONFIG:
             if LIBBI_MODE_CONFIG[k]["mode_name"] == mode:
                 return k
+        # Only warn about what the Libbi sent, not about the caller's own text
+        if mode not in (None, "") and mode == self._data.get("lmo"):
+            self._warn_unknown_value("lmo", mode)
         return "???"
 
     async def set_operating_mode(self, mode: str):

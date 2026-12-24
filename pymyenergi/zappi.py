@@ -4,7 +4,6 @@ from pymyenergi.connection import Connection
 
 from . import ZAPPI
 from .base_device import BaseDevice
-from .base_device import name_at
 from .export_margin import ExportMarginMixin
 
 _LOGGER = logging.getLogger(__name__)
@@ -142,7 +141,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
     @property
     def charge_mode(self):
         """Charge mode, one of Fast, Eco, Eco+ and Stopped"""
-        return name_at(CHARGE_MODES, self._data.get("zmo", 0))
+        return self._name_of("zmo", CHARGE_MODES, 0)
 
     @property
     def charge_added(self):
@@ -197,7 +196,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
     @property
     def status(self):
         """Current status, one of Paused, Charging or Completed"""
-        return name_at(STATES, self._data.get("sta", 1))
+        return self._name_of("sta", STATES, 1)
 
     @property
     def app_status(self):
@@ -209,13 +208,13 @@ class Zappi(ExportMarginMixin, BaseDevice):
         if zsh == 6:
             if self.locked and not self.charge_session_allowed:
                 return "Locked"
-            return APP_STATES_BY_STA.get(self._data.get("sta"), "Waiting for EV")
-        return APP_STATES.get(zsh)
+            return self._name_of("sta", APP_STATES_BY_STA) or "Waiting for EV"
+        return self._name_of("zsh", APP_STATES)
 
     @property
     def plug_status(self):
         """Plug status, one of EV Disconnected, EV Connected, Waiting for EV, EV Ready to charge, Charging or Fault"""
-        return PLUG_STATES.get(self._data.get("pst", "U"), "")
+        return self._name_of("pst", PLUG_STATES, "U") or ""
 
     @property
     def priority(self):
@@ -346,7 +345,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
 
     @property
     def num_phases(self):
-        return PHASES_STATES.get(self._data.get("phaseSetting", "1"), "")
+        return self._name_of("phaseSetting", PHASES_STATES) or ""
 
     @property
     def update_available(self):
