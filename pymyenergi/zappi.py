@@ -41,7 +41,7 @@ ZSH_STATUS = {
     8: "Waiting for EV",
     9: "EV is preventing charging",
     10: "EV is full",
-    11: "Checking RCD",
+    11: "Check RCD",
     12: "Charging",
     13: "Importing",
     14: "Charge stopping",
@@ -66,7 +66,7 @@ ZSH_STATUS = {
     51: "EV preconditioning",
     52: "Phase switching in progress",
     53: "Charging stopped",
-    54: "Waiting for random delay",
+    54: "Waiting",
     55: "Finishing",
     56: "Smart charge delay",
     57: "Master lost",
@@ -77,7 +77,7 @@ ZSH_STATUS = {
 }
 # `zsh` codes that mean something is wrong
 ZSH_FAULTS = {*range(21, 35), 50, 57, 58}
-# The app's text by `sta`, used for zsh 6 when a charge is allowed
+# The app's text by `sta`, used without zsh, and for zsh 6 when a charge is allowed
 ZSH_6_STATUS = {
     1: "Waiting for surplus",
     2: "Waiting for surplus",
@@ -211,8 +211,10 @@ class Zappi(ExportMarginMixin, BaseDevice):
         zsh = self._data.get("zsh")
         if zsh == 6:
             if self.locked and not self.charge_session_allowed:
-                return "Locked"
+                return "Zappi locked"
             return self._name_of("sta", ZSH_6_STATUS) or "Waiting for EV"
+        if zsh is None:
+            return self._name_of("sta", ZSH_6_STATUS)
         return self._name_of("zsh", ZSH_STATUS)
 
     @property
