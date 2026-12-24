@@ -235,7 +235,8 @@ class MyenergiClient:
                         f"{existing_device.kind}-{existing_device.serial_number}",
                     )
                     _LOGGER.debug(
-                        f"Adding {existing_device.kind} {mask_serial(serial)}"
+                        f"Adding {existing_device.kind} {mask_serial(serial)} "
+                        f"(fwv {existing_device.firmware_version})"
                     )
                     self.devices[serial] = existing_device
                 else:

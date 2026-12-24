@@ -64,3 +64,24 @@ async def test_a_refresh_logs_no_serials(httpx_mock, caplog):
     assert any("***678" in message for message in messages)
     for serial in ("12345678", "87654321", "10000000"):
         assert not [message for message in messages if serial in message]
+
+
+@pytest.mark.asyncio
+async def test_a_new_device_is_logged_with_its_firmware(httpx_mock, caplog):
+    """The firmware tells the model, which a log without diagnostics lacks."""
+    headers = {"X_MYENERGI-asn": SERVER}
+    zappi = {"sno": 12345678, "fwv": "3560S5.418"}
+
+    def reply(request):
+        if request.url.path == "/cgi-jstatus-*":
+            return httpx.Response(200, headers=headers, json=[{"zappi": [zappi]}])
+        return httpx.Response(200, headers=headers, json={"H10000000": []})
+
+    httpx_mock.add_callback(reply, is_reusable=True)
+    caplog.set_level(logging.DEBUG, logger="pymyenergi")
+
+    async with httpx.AsyncClient() as http:
+        client = MyenergiClient(Connection("10000000", "key", asyncClient=http))
+        await client.refresh()
+
+    assert "Adding zappi ***678 (fwv 3560S5.418)" in caplog.messages
