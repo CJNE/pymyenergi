@@ -14,14 +14,14 @@ def zappi(data):
 @pytest.mark.parametrize(
     "zsh,expected",
     [
-        (1, "EV disconnected"),
-        (2, "EV disconnected"),
-        (4, "Waiting for surplus"),
-        (8, "Waiting for EV"),
-        (10, "EV is full"),
-        (12, "Charging"),
-        (52, "Phase switching in progress"),
-        (53, "Charging stopped"),
+        (1, "ev disconnected"),
+        (2, "ev disconnected"),
+        (4, "waiting for surplus"),
+        (8, "waiting for ev"),
+        (10, "ev is full"),
+        (12, "charging..."),
+        (52, "phase switching in progress"),
+        (53, "charging stopped"),
         (61, "Session stopped"),
     ],
 )
@@ -40,13 +40,13 @@ def test_app_status_is_none_for_a_missing_or_unknown_code(data):
     "lck,sta,expected",
     [
         # Locked now (bit 0) and charging not allowed (bit 4 off)
-        (0b00001, 1, "Locked"),
+        (0b00001, 1, "zappi locked"),
         # Locked, but a charge is allowed: the app goes by sta
-        (0b10001, 3, "Charging"),
-        (0b10000, 1, "Waiting for surplus"),
-        (0b10000, 4, "Boosting"),
-        (0b10000, 5, "EV is full"),
-        (0b10000, 9, "Waiting for EV"),
+        (0b10001, 3, "charging..."),
+        (0b10000, 1, "waiting for surplus"),
+        (0b10000, 4, "boosting..."),
+        (0b10000, 5, "ev is full"),
+        (0b10000, 9, "waiting for ev"),
     ],
 )
 def test_app_status_for_zsh_6_is_locked_only_when_no_charge_is_allowed(
