@@ -70,19 +70,22 @@ Needs the app login.
 | Power per kind of clamp, such as Internal load power | `ct_groups` |
 | Energy today per kind of clamp (Zappi, Eddi) | `history_data` |
 
+- Every device is linked to the hub. External CT clamps have a device of their own, such as "Zappi clamps".
+- New installs have the grid, generation and AC battery totals on the hub only. A Harvi keeps its totals.
+
 ### Zappi
 
 | Entity | Library property or method |
 | --- | --- |
 | Status, Plug status, Charge added session | `status`, `plug_status`, `charge_added` |
 | Consumed energy today, Green energy today | `energy_total`, `energy_green` |
-| Charge Mode (select) | `charge_mode`, `set_charge_mode()` |
-| Phase Setting (select) | `num_phases`, `set_phase_setting()` |
-| Minimum Green Level (number) | `minimum_green_level`, `set_minimum_green_level()` |
-| Device Priority (number) | `priority`, `set_priority()` |
+| Charging mode (select) | `charge_mode`, `set_charge_mode()` |
+| Phase switching (select) | `num_phases`, `set_phase_setting()` |
+| Minimum green level (number) | `minimum_green_level`, `set_minimum_green_level()` |
+| Device priority (number) | `priority`, `set_priority()` |
 | Boost amount, Smart boost amount, PWM, Number of phases | `boost_amount`, `smart_boost_amount`, `pwm`, `num_phases` |
-| Locked, Lock when Plugged In, Lock when Unplugged, Charge When Locked | `locked`, `lock_when_pluggedin`, `lock_when_unplugged`, `charge_when_locked` |
-| Boosting Manual, Update available | `bsm`, `update_available` |
+| Locked, Lock when plugged in, Lock when unplugged, Charge when locked | `locked`, `lock_when_pluggedin`, `lock_when_unplugged`, `charge_when_locked` |
+| Manual boost, Update available | `bsm`, `update_available` |
 
 ### Eddi
 
@@ -91,8 +94,8 @@ Needs the app login.
 | Status, Active heater, Consumed energy session | `status`, `active_heater`, `consumed_session` |
 | Consumed energy today, Green energy today | `energy_total`, `energy_green` |
 | Temperature sensors, if fitted | `temp_1`, `temp_2` |
-| Operating Mode (select) | `status`, `set_operating_mode()` |
-| Heater Priority, Device Priority (number) | `set_heater_priority()`, `set_priority()` |
+| Operating mode (select) | `status`, `set_operating_mode()` |
+| Heater priority, Device priority (number) | `set_heater_priority()`, `set_priority()` |
 | Relay 1, Relay 2 | `r1a`, `r2a` |
 
 ### Libbi
@@ -101,10 +104,10 @@ Needs the app login.
 | --- | --- |
 | Status, State of charge, Battery size, Inverter size, Voltage, Frequency | `status`, `state_of_charge`, `battery_size`, `inverter_size`, `supply_voltage`, `supply_frequency` |
 | Battery charge, battery discharge, grid import, grid export and solar generation energy today | `battery_charge`, `battery_discharge`, `grid_import`, `grid_export`, `generated` |
-| Operating Mode (select) | `local_mode`, `set_operating_mode()` |
-| Device Priority (number) | `set_priority()` |
-| Charge target energy (sensor), Charge Target (%) (number) (app login) | `charge_target`, `set_charge_target()` |
-| Charge from grid (switch, app login) | `charge_from_grid`, `set_charge_from_grid()` |
+| Operating mode (select) | `local_mode`, `set_operating_mode()` |
+| Device priority (number) | `set_priority()` |
+| Charge target energy (sensor), Charge target (number, in %) (app login) | `charge_target`, `set_charge_target()` |
+| Charging from the grid (switch, app login) | `charge_from_grid`, `set_charge_from_grid()` |
 
 ## Actions
 
@@ -129,10 +132,12 @@ automation:
     actions:
       - action: myenergi.myenergi_boost
         target:
-          entity_id: select.zappi_charge_mode
+          entity_id: select.zappi_charging_mode
         data:
           amount: 5
 ```
+
+Installs from before the name change keep their older entity IDs, such as `select.zappi_charge_mode`.
 
 ## In the library, not yet in Home Assistant
 
@@ -146,15 +151,11 @@ These ha-myenergi changes are in review. Names can still change.
 
 | Change | Library | Pull request |
 | --- | --- | --- |
-| Consistent names for controls and binary sensors, such as Charging mode, Phase switching, Manual boost and Charge target | | [957](https://github.com/CJNE/ha-myenergi/pull/957) |
 | Zappi: Smart boost, Timed boost, Smart boost ready by | `bss`, `bst`, `smart_boost_start_hour`, `smart_boost_start_minute` | [966](https://github.com/CJNE/ha-myenergi/pull/966) |
 | Zappi: Plugged in, Charging | `plugged_in`, `is_charging` | [952](https://github.com/CJNE/ha-myenergi/pull/952) |
 | Zappi: Problem, Last error, Clear last error | `fault` | [953](https://github.com/CJNE/ha-myenergi/pull/953) |
 | Zappi: Status with the texts of the myenergi app | `app_status` | [954](https://github.com/CJNE/ha-myenergi/pull/954) |
 | Zappi: Active boost | `active_boost` | [955](https://github.com/CJNE/ha-myenergi/pull/955) |
-| Every device linked to the hub, and a device of its own for external CT clamps | | [963](https://github.com/CJNE/ha-myenergi/pull/963), [965](https://github.com/CJNE/ha-myenergi/pull/965) |
-| Libbi inverter size in kW | `inverter_size` | [939](https://github.com/CJNE/ha-myenergi/pull/939) |
-| House figures on the hub only, for new installs | | [964](https://github.com/CJNE/ha-myenergi/pull/964) |
 
 952 to 955 also need a pymyenergi release after 0.3.3.
 
