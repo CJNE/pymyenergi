@@ -22,14 +22,14 @@ def test_every_fault_code_has_a_text():
 @pytest.mark.parametrize(
     "zsh,expected",
     [
-        (21, "wrong cable"),
-        (22, "charging error (pilot signal)"),
-        (24, "charging error (output)"),
-        (29, "rcd tripped"),
-        (34, "wrong hardware detected"),
-        (50, "charging blocked"),
-        (57, "master lost"),
-        (58, "grid ct lost"),
+        (21, "Wrong cable"),
+        (22, "Charging error (pilot signal)"),
+        (24, "Charging error (output)"),
+        (29, "RCD tripped"),
+        (34, "Wrong hardware detected"),
+        (50, "Charging blocked"),
+        (57, "Master lost"),
+        (58, "Grid CT lost"),
     ],
 )
 def test_fault_is_the_text_of_a_fault_code(zsh, expected):

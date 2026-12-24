@@ -33,45 +33,45 @@ ZSH_CHARGE_DELAY = {
 }
 # `zsh` codes, named after the status texts of the myenergi app (3.18.1)
 ZSH_STATUS = {
-    1: "ev disconnected",
-    2: "ev disconnected",
-    4: "waiting for surplus",
-    5: "surplus available",
-    7: "waiting for temperature",
-    8: "waiting for ev",
-    9: "ev is preventing charging",
-    10: "ev is full",
-    11: "check rcd",
-    12: "charging...",
-    13: "importing",
-    14: "charge stopping",
-    17: "waiting for limit",
-    18: "ev vent",
-    19: "restarting",
-    21: "wrong cable",
-    22: "charging error (pilot signal)",
-    23: "lock fault",
-    24: "charging error (output)",
-    25: "pe fault",
-    26: "communications error",
-    27: "self test failed",
-    28: "contactor fault",
-    29: "rcd tripped",
-    30: "overload",
-    31: "voltage fault",
-    32: "voltage error",
-    33: "wrong phase rotation",
-    34: "wrong hardware detected",
-    50: "charging blocked",
-    51: "ev preconditioning",
-    52: "phase switching in progress",
-    53: "charging stopped",
-    54: "waiting...",
-    55: "finishing",
-    56: "smart charge delay",
-    57: "master lost",
-    58: "grid ct lost",
-    59: "Not Operative",
+    1: "EV disconnected",
+    2: "EV disconnected",
+    4: "Waiting for surplus",
+    5: "Surplus available",
+    7: "Waiting for temperature",
+    8: "Waiting for EV",
+    9: "EV is preventing charging",
+    10: "EV is full",
+    11: "Check RCD",
+    12: "Charging",
+    13: "Importing",
+    14: "Charge stopping",
+    17: "Waiting for limit",
+    18: "EV vent",
+    19: "Restarting",
+    21: "Wrong cable",
+    22: "Charging error (pilot signal)",
+    23: "Lock fault",
+    24: "Charging error (output)",
+    25: "PE fault",
+    26: "Communications error",
+    27: "Self test failed",
+    28: "Contactor fault",
+    29: "RCD tripped",
+    30: "Overload",
+    31: "Voltage fault",
+    32: "Voltage error",
+    33: "Wrong phase rotation",
+    34: "Wrong hardware detected",
+    50: "Charging blocked",
+    51: "EV preconditioning",
+    52: "Phase switching in progress",
+    53: "Charging stopped",
+    54: "Waiting",
+    55: "Finishing",
+    56: "Smart charge delay",
+    57: "Master lost",
+    58: "Grid CT lost",
+    59: "Not operative",
     60: "Waiting for schedule",
     61: "Session stopped",
 }
@@ -79,11 +79,11 @@ ZSH_STATUS = {
 ZSH_FAULTS = {*range(21, 35), 50, 57, 58}
 # The app's text by `sta`, used without zsh, and for zsh 6 when a charge is allowed
 STA_APP_STATUS = {
-    1: "waiting for surplus",
-    2: "waiting for surplus",
-    3: "charging...",
-    4: "boosting...",
-    5: "ev is full",
+    1: "Waiting for surplus",
+    2: "Waiting for surplus",
+    3: "Charging",
+    4: "Boosting",
+    5: "EV is full",
 }
 # Names that earlier releases had, kept for callers
 STATES = STA_STATUS
@@ -211,13 +211,13 @@ class Zappi(ExportMarginMixin, BaseDevice):
     def app_status(self):
         """Status as the myenergi app shows it, None for a code it does not name
 
-        More detailed than `status`, for example "phase switching in progress".
+        More detailed than `status`, for example "Phase switching in progress".
         """
         zsh = self._data.get("zsh")
         if zsh == 6:
             if self.locked and not self.charge_session_allowed:
-                return "zappi locked"
-            return self._name_of("sta", STA_APP_STATUS) or "waiting for ev"
+                return "Zappi locked"
+            return self._name_of("sta", STA_APP_STATUS) or "Waiting for EV"
         if zsh is None:
             return self._name_of("sta", STA_APP_STATUS)
         return self._name_of("zsh", ZSH_STATUS)

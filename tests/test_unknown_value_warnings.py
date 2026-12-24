@@ -51,7 +51,7 @@ def test_unknown_value_is_warned_once(caplog, device_class, key, value, read, re
 def test_unknown_sta_is_warned_when_app_status_falls_back_to_it(caplog, sta):
     """zsh 6 reads sta: an unknown one is reported, once, under sta and not zsh."""
     zappi = Zappi(None, 1, {"zsh": 6, "sta": sta})
-    assert zappi.app_status == "waiting for ev"
+    assert zappi.app_status == "Waiting for EV"
     [message] = warnings(caplog)
     assert f"sta={sta}" in message
     # status reads the same value: no second warning

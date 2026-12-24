@@ -6,8 +6,8 @@ from pymyenergi import zappi
 def test_tables_are_named_after_their_key():
     """`sta` tables start with STA_, `zsh` tables with ZSH_."""
     assert zappi.STA_STATUS[3] == "Charging"
-    assert zappi.STA_APP_STATUS[3] == "charging..."
-    assert zappi.ZSH_STATUS[12] == "charging..."
+    assert zappi.STA_APP_STATUS[3] == "Charging"
+    assert zappi.ZSH_STATUS[12] == "Charging"
     assert zappi.ZSH_CHARGE_DELAY[54] == "Charge Start Delay"
 
 
