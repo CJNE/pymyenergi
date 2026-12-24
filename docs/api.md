@@ -1,6 +1,6 @@
 # Backend APIs
 
-pymyenergi talks to three myenergi APIs. This page lists their endpoints. The fields and status codes in the replies are in [Reply fields and codes](api-fields.md).
+The endpoints of the three myenergi APIs that pymyenergi talks to. To use the library, you only need [Library](library.md). For the fields and codes in the replies, see [Reply fields and codes](api-fields.md).
 
 | API | Base URL | Login | Used for |
 | --- | --- | --- | --- |
@@ -9,29 +9,34 @@ pymyenergi talks to three myenergi APIs. This page lists their endpoints. The fi
 | [App API](#app-api) | `https://app-api.s18.myenergi.net` | App login | Export margin |
 
 > [!NOTE]
-> myenergi does not document these APIs and can change them without warning. What this page says comes from real replies, the myenergi app and website, and [community notes](https://github.com/twonk/MyEnergi-App-Api). Endpoints under "Not used by the library" were never tried by this project.
+> myenergi does not document these APIs and can change them without warning. This page is based on real replies, the myenergi app and website, and [community notes](https://github.com/twonk/MyEnergi-App-Api). Not every endpoint was tried on a real account or device.
 
 **On this page**
 
-- [Hub API](#hub-api): [authentication](#hub-authentication), [read endpoints](#read-endpoints), [commands](#commands)
-- [Account API](#account-api): [authentication](#account-authentication), [endpoints](#account-endpoints)
-- [App API](#app-api)
+- [Hub API](#hub-api): [authentication](#hub-authentication), [read endpoints](#read-endpoints), [commands](#commands), [other endpoints](#other-hub-endpoints)
+- [Account API](#account-api): [authentication](#account-authentication), [endpoints](#account-endpoints), [prices and graphs](#prices-and-graphs), [saving a tariff](#saving-supplier-and-tariff), [charge schedules](#charge-schedules)
+- [App API](#app-api): [read settings](#read-device-settings), [change settings](#change-device-settings), [other procedures](#other-app-procedures)
 - [Timeouts, retries and errors](#timeouts-retries-and-errors)
 
 **Placeholders**
 
 | Placeholder | Meaning |
 | --- | --- |
-| `<serial>` | Serial number of the device |
+| `<serial>` | Serial number of the device, such as `16042300` |
 | `<id>` | Kind letter and serial number, such as `Z16042300`. `Z` is Zappi, `E` Eddi, `H` Harvi, `L` Libbi |
+| `<hubId>` | Number of the hub in the account API. Not its serial number: read it from `GET /api/Product/UserHubsAndDevices` |
 
 ## Hub API
 
 ### Hub authentication
 
-HTTP Digest, with the hub serial number as username and the API key as password.
+HTTP Digest, with the hub serial number as username and the API key as password. To try it, let `curl` ask for the API key:
 
-Each hub lives on one server, which the library finds like this:
+```bash
+curl --digest --user HUB_SERIAL 'https://s18.myenergi.net/cgi-jstatus-*'
+```
+
+Your hub can be on another server than `s18`. The library finds it like this:
 
 1. It asks `https://director.myenergi.net/cgi-jstatus-E`.
 2. The reply header `X_MYENERGI-asn` names the server, for example `s18.myenergi.net`.
@@ -82,7 +87,13 @@ GET /cgi-jdayhour-<id>-<year>-<month>-<day>-<hour>-<hours>
 GET /cgi-jday-<id>-<year>-<month>-<day>-<hour>-0-<minutes>
 ```
 
-The date and hour are the start, in UTC. The last number is how many hours or minutes to return. A Harvi has no history.
+| Part | Meaning |
+| --- | --- |
+| `<year>-<month>-<day>-<hour>` | Start, in UTC, without leading zeros. January is 1 |
+| `0` | Start minute. The library always sends 0 |
+| `<hours>` or `<minutes>` | How much to return, such as 24 hours or 1440 minutes |
+
+A Harvi has no history. The key in the reply is `U` and the serial number, whatever the kind of device:
 
 ```json
 {
@@ -133,7 +144,7 @@ GET /cgi-get-app-key-
 GET /cgi-set-heater-priority-E<serial>
 ```
 
-Without values, this command only reads. `hpri` is the heater that goes first and `cpm` the check period in minutes.
+Without values, this [command](#eddi) only reads. `hpri` is the heater that goes first and `cpm` the check period in minutes.
 
 ```json
 { "hpri": 1, "cpm": 15 }
@@ -147,7 +158,13 @@ Commands are also `GET` requests. The hub answers before the device acts:
 { "status": 0, "statustext": "", "asn": "s18.myenergi.net" }
 ```
 
-A refused command is HTTP 200 too, with a `status` other than 0, for example `-12` for an unknown serial number. The library then raises an error. Only the reply to the Zappi mode command has been recorded; the other commands are assumed to answer the same way.
+A refused command is HTTP 200 too, with a `status` other than 0:
+
+```json
+{ "status": "-12", "statustext": "" }
+```
+
+The library then raises `MyenergiException` with the message `COMMAND_REFUSED_<status>`. Only replies to the Zappi mode command have been recorded. The other commands are assumed to answer the same way.
 
 Whether the device carried it out shows later in the status field [`cmt`](api-fields.md#command-result-cmt). The library does not check that field.
 
@@ -156,12 +173,12 @@ Whether the device carried it out shows later in the status field [`cmt`](api-fi
 | Endpoint | What it does | Library |
 | --- | --- | --- |
 | `/cgi-zappi-mode-Z<serial>-<mode>-0-0-0000` | Set the [charge mode](api-fields.md#charge-mode-zmo) | `set_charge_mode()`, `stop_charge()` |
-| `/cgi-zappi-mode-Z<serial>-0-10-<kWh>-0000` | Start a boost | `start_boost()` |
-| `/cgi-zappi-mode-Z<serial>-0-11-<kWh>-<HHMM>` | Start a smart boost, ready by a time | `start_smart_boost()` |
+| `/cgi-zappi-mode-Z<serial>-0-10-<kWh>-0000` | Start a boost, in whole kWh. The library only sends it in Eco or Eco+ | `start_boost()` |
+| `/cgi-zappi-mode-Z<serial>-0-11-<kWh>-<HHMM>` | Start a smart boost, in whole kWh, ready by a time such as `0700` | `start_smart_boost()` |
 | `/cgi-zappi-mode-Z<serial>-0-2-0-0000` | Stop the boost | `stop_boost()` |
-| `/cgi-set-min-green-Z<serial>-<percent>` | Set the minimum green level | `set_minimum_green_level()` |
+| `/cgi-set-min-green-Z<serial>-<percent>` | Set the minimum green level, 0 to 100 | `set_minimum_green_level()` |
 | `/cgi-zappi-phase-setting-Z<serial>-<setting>` | Set the phases: 0 one, 1 three, 2 automatic | `set_phase_setting()` |
-| `/cgi-jlock-<serial>-00000010` | Unlock for this session | `unlock()` |
+| `/cgi-jlock-<serial>-00000010` | Unlock for this session. No kind letter | `unlock()` |
 | `/cgi-cancel-smartregs-charge-delay-Z<serial>` | Cancel the smart charging regulations delay | `cancel_smartregs_charge_delay()` |
 | `/cgi-set-priority-Z<serial>-<priority>` | Set the device priority | `set_priority()` |
 
@@ -184,7 +201,9 @@ A Zappi 3 is [reported](https://github.com/CJNE/ha-myenergi/issues/944) to accep
 | `/cgi-libbi-mode-L<serial>-<mode>` | Set the mode: 0 Stopped, 1 Normal, 5 Export | `set_operating_mode()` |
 | `/cgi-set-priority-L<serial>-<priority>` | Set the device priority | `set_priority()` |
 
-#### Not used by the library
+### Other hub endpoints
+
+The library does not use these, and this project never tried them.
 
 | Endpoint | What it does |
 | --- | --- |
@@ -194,7 +213,7 @@ A Zappi 3 is [reported](https://github.com/CJNE/ha-myenergi/issues/944) to accep
 | `/cgi-batt-discharge-<id>-<state>` | Let a Zappi or Eddi use Libbi battery power. The values of `<state>` are not confirmed |
 | `/cgi-set-app-key-<key>=<value>` | Store a name |
 
-The app also has commands to register a hub and install firmware. They are left out on purpose, because they can break an installation.
+The app also has commands to register a hub and install firmware. They are not listed, because they can break an installation.
 
 ## Account API
 
@@ -206,27 +225,33 @@ The login is the email and password of the myenergi app. The library logs in to 
 
 ### Account endpoints
 
-Replies are wrapped in `{"content": ...}`.
+Replies are wrapped in `content`:
+
+```json
+{ "status": true, "message": "", "field": "", "content": {} }
+```
+
+"Checked" means tried with an owner account in the Netherlands in December 2026. Guest accounts were not checked.
 
 | Request | Used for | Checked |
 | --- | --- | --- |
 | `GET /api/Location` | Locations with address and `energySetup`; find a guest invitation | Yes |
-| `GET /api/Product/UserHubsAndDevices` | Find the hub id; `hubs_and_devices()` returns the hubs with their devices | Yes |
+| `GET /api/Product/UserHubsAndDevices` | Hubs with their devices; the hub id is `content.hubs[0].hub.id` | Yes |
 | `GET /api/AccountAccess/Hubs` | Hubs, their shares and devices | Yes |
-| `GET /api/AccountAccess/Hubs/EnergyProvider?hubId=<id>` | Energy provider and tariff name | Yes |
-| `GET /api/EnergySetup/GetDualTariffEnergyPrices?hubId=<id>` | Tariff prices; empty when none are stored, as for a dynamic tariff | Yes |
+| `GET /api/AccountAccess/Hubs/EnergyProvider?hubId=<hubId>` | Energy provider and tariff name | Yes |
+| `GET /api/EnergySetup/GetDualTariffEnergyPrices?hubId=<hubId>` | Tariff prices; empty when none are stored, as for a dynamic tariff | Yes |
 | `GET /api/EnergySetup/GetEnergyProviders?countryCode=<code>` | Every supplier and tariff on offer | Yes |
 | `PUT /api/Location` | Save address, supplier and tariff | Yes, only with unchanged values |
 | `POST /api/EnergySetup/SaveDualTariffEnergyPrices` | Replace all tariff prices | No |
-| `GET /api/EnergySetup/GetBestPriceIntervalsGraph?hubId=<id>&dateOfTariff=<YYYY-MM-DD>` | Half-hourly prices of a day, also for a dynamic tariff | Yes |
+| `GET /api/EnergySetup/GetBestPriceIntervalsGraph?hubId=<hubId>&dateOfTariff=<YYYY-MM-DD>` | Half-hourly prices of a day, also for a dynamic tariff | Yes |
 | `POST /api/Graphs/DevicesOfHubData` | Energy rows for the website's graphs; reads only, although it is a `POST` (not used by the library) | Yes |
-| `GET /api/AccountAccess/LibbiComponents?serialNo=<serial>` | The parts of a Libbi; `libbi_components()` | No |
-| `GET /api/AccountAccess/LibbiMode?serialNo=<serial>` | Read charge from grid | No |
+| `GET /api/AccountAccess/LibbiComponents?serialNo=<serial>` | The parts of a Libbi, such as batteries | No |
+| `GET /api/AccountAccess/LibbiMode?serialNo=<serial>` | Read charge from grid. `content` is `{"<serial>": true}` | No |
 | `PUT /api/AccountAccess/LibbiMode?chargeFromGrid=<true or false>&serialNo=<serial>` | Set charge from grid | No |
 | `GET /api/AccountAccess/<serial>/LibbiChargeSetup` | Read the charge target (`energyTarget`, in Wh) | No |
 | `PUT /api/AccountAccess/<serial>/TargetEnergy?targetEnergy=<Wh>` | Set the charge target | No |
 
-"Checked" means tried with an owner account in the Netherlands in December 2026. Guest accounts were not checked. The fields of the save requests below are taken from the website's code. Saving supplier and tariff was tried once without changing anything, and nothing on the account changed. Changing to another tariff and saving prices were not tried.
+The library methods for these requests are in [Hub](library.md#hub) and [Libbi](library.md#libbi).
 
 > [!WARNING]
 > The reply of `/api/AccountAccess/Hubs` contains the hub password. Never log or share it.
@@ -240,6 +265,9 @@ In `EnergyProvider` and `GetEnergyProviders`, flags such as `isEconomy`, `isFlex
 `DevicesOfHubData` takes `{"hubId": ..., "dayTimestampsUtc": [<milliseconds of local midnight>]}` and answers with `content`, holding the rows per minute for each device serial number.
 
 ### Saving supplier and tariff
+
+> [!NOTE]
+> The fields come from the website's code. Saving was tried once, with unchanged values. Changing to another tariff was not tried.
 
 `PUT /api/Location` (the website uses `POST` when there is no location yet) with `address` and `energySetup`.
 
@@ -260,7 +288,14 @@ A save failed when the HTTP status is 300 or higher, or `status` is false; `mess
 [{ "days": [1], "energySetupId": "...", "tariffs": [{ "price": 7, "fromMinutes": 0, "toMinutes": 1440 }] }]
 ```
 
-On success `status` is true and `content` holds the schedules.
+| Field | Meaning |
+| --- | --- |
+| `days` | 0 is Sunday, 6 is Saturday |
+| `energySetupId` | From `GET /api/EnergySetup/GetDualTariffEnergyPrices` |
+| `price` | Price in this period |
+| `fromMinutes`, `toMinutes` | Start and end, in minutes after midnight |
+
+On success `status` is true and `content` holds the schedules. Saving prices was not tried.
 
 ### Charge schedules
 
@@ -283,15 +318,19 @@ The newer backend of the myenergi app, a [tRPC](https://trpc.io) API. It uses th
 
 Replies are wrapped in `{"result": {"data": ...}}`.
 
-The library reads app settings (export margin, Libbi charge target and charge from grid) at most every 5 minutes per device, however often it polls.
-
 ### Read device settings
 
 ```
 GET /device.userDeviceSettings.getSettings?input={"deviceSerialNo":"<serial>"}
 ```
 
-Library: `app_settings()`. For the Zappi and Libbi, `config.exportMargin` is the export margin in W.
+Library: `app_settings()`. For the Zappi and Libbi, `config.exportMargin` is the export margin in W:
+
+```json
+{ "result": { "data": { "config": { "exportMargin": 100 } } } }
+```
+
+The real reply holds more settings.
 
 > [!WARNING]
 > The reply may hold PIN codes. Never log or share it.
@@ -302,11 +341,13 @@ Library: `app_settings()`. For the Zappi and Libbi, `config.exportMargin` is the
 POST /device.userDeviceSettings.setSettings
 ```
 
-Library: `set_export_margin()`. Send only the settings to change:
+Library: `set_export_margin()`. The margin is 0 to 10000 W, in steps of 50. Send only the settings to change:
 
 ```json
 { "deviceSerialNo": "16042300", "config": { "exportMargin": 100 } }
 ```
+
+Reply:
 
 ```json
 { "result": { "data": { "success": true, "commandId": "..." } } }
@@ -314,9 +355,9 @@ Library: `set_export_margin()`. Send only the settings to change:
 
 `exportMargin` is the only setting that was tried.
 
-### Not used by the library
+### Other app procedures
 
-These come from the code of the myenergi app. `serial` stands for `deviceSerialNo`.
+The library does not use these, and this project never tried them. They come from the code of the myenergi app. `serial` stands for `deviceSerialNo`.
 
 | Procedure | Kind | Input | What it does |
 | --- | --- | --- | --- |
@@ -341,5 +382,8 @@ Each request has a timeout of 20 seconds, which you can change on `Connection`.
 | Server error (5xx) | `MyenergiException` | Reads: up to 3 attempts. Changes: no retry |
 | Too many requests (429) | `MyenergiException` | Reads: up to 3 attempts, waiting as long as `Retry-After` asks (at most 30 seconds). Changes: no retry |
 | No connection | `MyenergiException` | `MyenergiException` |
+| Any other status, or a reply in the wrong form | `MyenergiException` | `MyenergiException` |
 
-Changes are not repeated after a timeout, because the first one may have worked. Please poll gently: ha-myenergi uses once per minute.
+The library does not repeat hub requests, and does not repeat changes, because the first one may have worked. For the error messages, see [Errors](library.md#errors).
+
+**Polling.** Please poll gently: ha-myenergi reads the devices once per minute. The library reads the export margin, Libbi charge target and charge from grid at most every 5 minutes per device, however often you refresh.

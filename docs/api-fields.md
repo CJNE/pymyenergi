@@ -4,7 +4,7 @@ What the fields and codes in the replies of the [hub API](api.md#hub-api) mean.
 
 - A field can be missing from any reply. Some are left out when their value is 0.
 - `?` marks a best guess.
-- Not every field has a property in the library. The `data` property of a device holds the full reply.
+- The Library column names the property that holds the value. The `data` property of a device holds the full reply, including fields without a property.
 
 **On this page**
 
@@ -19,87 +19,91 @@ Returned by [`/cgi-jstatus-...`](api.md#device-status).
 
 ### All devices
 
-A Harvi sends only the fields of the first table.
+A Harvi sends only these:
 
-| Field | Unit | Meaning |
-| --- | --- | --- |
-| `sno` | | Serial number |
-| `fwv` | | Firmware version |
-| `productCode`, `deviceClass` | | [Product code](#product-codes-productcode) and kind, such as `ZAPPI` |
-| `dat`, `tim` | | Date (`DD-MM-YYYY`) and time of the last report, probably in UTC |
-| `ectt1` to `ectt6` | | Name of each CT clamp, such as `Grid`, `Generation`, `Internal Load`, or `None` |
-| `ectp1` to `ectp6` | W | Power of each CT clamp |
-| `ect1p` to `ect6p` | | Phase of each CT clamp |
+| Field | Unit | Meaning | Library |
+| --- | --- | --- | --- |
+| `sno` | | Serial number | `serial_number` |
+| `fwv` | | Firmware version | `firmware_version` |
+| `productCode` | | [Product code](#product-codes-productcode) | |
+| `deviceClass` | | Kind, such as `ZAPPI` | |
+| `dat`, `tim` | | Date (`DD-MM-YYYY`) and time of the last report, probably in UTC | `date`, `time` |
+| `ectt1` to `ectt6` | | Name of each CT clamp, such as `Grid`, `Generation`, `Internal Load`, or `None` | `ct1.name` |
+| `ectp1` to `ectp6` | W | Power of each CT clamp | `ct1.power` |
+| `ect1p` to `ect6p` | | Phase of each CT clamp | `ct1.phase` |
 
 The Zappi, Eddi and Libbi also send:
 
-| Field | Unit | Meaning |
-| --- | --- | --- |
-| `sta` | | [Status](#status-sta) |
-| `cmt` | | [Result of the last command](#command-result-cmt) |
-| `div` | W | Power the device uses. Negative when a Libbi discharges. The app shows less than 100 W as 0 |
-| `che` | kWh | Energy this session |
-| `grd` | W | Grid power. Positive is import, negative is export |
-| `gen` | W | Generated power |
-| `vol` | 0.1 V | Voltage |
-| `frq` | Hz | Frequency |
-| `pri` | | Device priority |
-| `pha` | | Phase that L1 is connected to ? |
-| `dst`, `tz` | | Daylight saving time, time zone |
-| `isVHubEnabled` | | The device has a built-in hub (vHub) that is in use |
-| `g100LockoutState` | | Lockout by the UK export limit (G100): `NONE`, `LOCAL` or `MANUFACTURER` |
-| `newAppAvailable`, `newBootloaderAvailable` | | A firmware or bootloader update is available |
+| Field | Unit | Meaning | Library |
+| --- | --- | --- | --- |
+| `sta` | | [Status](#status-sta) | `status` |
+| `cmt` | | [Result of the last command](#command-result-cmt) | |
+| `div` | W | Power the device uses. Negative when a Libbi discharges. The app shows less than 100 W as 0 | |
+| `che` | kWh | Energy this session | `charge_added` (Zappi), `consumed_session` |
+| `grd` | W | Grid power. Positive is import, negative is export | `power_grid` |
+| `gen` | W | Generated power | `power_generated` |
+| `vol` | 0.1 V | Voltage | `supply_voltage`, in V |
+| `frq` | Hz | Frequency | `supply_frequency` |
+| `pri` | | Device priority | `priority` |
+| `pha` | | Phase that L1 is connected to ? | `l1_phase` (Zappi, Eddi) |
+| `dst`, `tz` | | Daylight saving time, time zone | `is_dst`, `tz` (Zappi) |
+| `isVHubEnabled` | | The device has a built-in hub (vHub) that is in use | `is_vhub_enabled` |
+| `g100LockoutState` | | Lockout by the UK export limit (G100): `NONE`, `LOCAL` or `MANUFACTURER` | |
+| `newAppAvailable` | | A firmware update is available | |
+| `newBootloaderAvailable` | | A bootloader update is available | `update_available` (Zappi) |
 
 ### Zappi
 
-| Field | Unit | Meaning |
-| --- | --- | --- |
-| `zmo` | | [Charge mode](#charge-mode-zmo) |
-| `zsh` | | [Detailed status](#detailed-zappi-status-zsh) |
-| `pst` | | [Plug status](#plug-status-pst) |
-| `lck` | | [Lock settings](#lock-settings-lck) |
-| `mgl` | % | Minimum green level |
-| `phaseSetting` | | `SINGLE_PHASE`, `THREE_PHASE` or `AUTO` |
-| `pwm` | 0.01 % | Charge signal to the vehicle |
-| `bsm`, `bss`, `bst` | | 1 while a manual, smart or timed boost is active |
-| `tbk` | kWh | Boost amount. The app names it the amount that remains, community notes subtract `che` from it ? |
-| `sbk` | kWh | Smart boost amount. Stays stored after the boost ends |
-| `sbh`, `sbm` | | Hour and minute the smart boost must be ready. Stays stored after the boost ends |
-| `batteryDischargeEnabled` | | The Zappi may use Libbi battery power |
-| `beingTamperedWith` | | The front cover is removed |
-| `wifiLink`, `ethernetLink` | | Connected by Wi-Fi or cable |
-| `ocppEnabled` | | Control by another party over OCPP is on |
-| `zs`, `zsl`, `rac`, `rrac`, `rdc` | | Unknown. The app does not read them |
+| Field | Unit | Meaning | Library |
+| --- | --- | --- | --- |
+| `zmo` | | [Charge mode](#charge-mode-zmo) | `charge_mode` |
+| `zsh` | | [Detailed status](#detailed-zappi-status-zsh) | `app_status`, `fault` |
+| `pst` | | [Plug status](#plug-status-pst) | `plug_status`, `plugged_in`, `is_charging` |
+| `lck` | | [Lock settings](#lock-settings-lck) | See [Lock settings](#lock-settings-lck) |
+| `mgl` | % | Minimum green level | `minimum_green_level` |
+| `phaseSetting` | | `SINGLE_PHASE`, `THREE_PHASE` or `AUTO` | `num_phases`: `1`, `3` or `auto` |
+| `pwm` | 0.01 % | Charge signal to the vehicle | `pwm`, in % |
+| `bsm`, `bss`, `bst` | | 1 while a manual, smart or timed boost is active | `active_boost` |
+| `tbk` | kWh | Boost amount. It may be the amount that remains, or the amount that was set ? | `boost_amount` |
+| `sbk` | kWh | Smart boost amount. Stays stored after the boost ends | `smart_boost_amount` |
+| `sbh`, `sbm` | | Hour and minute the smart boost must be ready. Stays stored after the boost ends | `smart_boost_start_hour`, `smart_boost_start_minute` |
+| `batteryDischargeEnabled` | | The Zappi may use Libbi battery power | |
+| `beingTamperedWith` | | The front cover is removed | `being_tampered_with` |
+| `wifiLink`, `ethernetLink` | | Connected by Wi-Fi or cable | |
+| `ocppEnabled` | | Control by another party over OCPP is on | |
+| `zs`, `zsl`, `rac`, `rrac`, `rdc` | | Unknown. The app does not read them | Same names |
 
 ### Eddi
 
-| Field | Unit | Meaning |
-| --- | --- | --- |
-| `hno` | | Active heater |
-| `hpri` | | Heater that goes first |
-| `ht1`, `ht2` | | Names of the heaters |
-| `tp1`, `tp2` | °C | Probe temperatures. 127 or -1 means no probe. The app falls back to `pt1` and `pt2` |
-| `rbc` | | A relay board is connected ? The app shows temperatures only when this is set |
-| `r1a`, `r2a` | | Relay 1 and 2 active ? |
-| `r1b`, `r2b` | | Unknown. The app does not read them |
-| `bsm`, `bst` | | 1 while a manual or timed boost is active |
-| `rbt` | s | Remaining boost time |
-| `hsk` | 0.1 °C | Heatsink temperature |
-| `tc1`, `tc2` | °C | Temperatures of a Warmstone heater. The app shows the highest ? |
-| `batteryDischargeEnabled` | | The Eddi may use Libbi battery power |
+| Field | Unit | Meaning | Library |
+| --- | --- | --- | --- |
+| `hno` | | Active heater | `active_heater` |
+| `hpri` | | Heater that goes first | `heater_priority` |
+| `ht1`, `ht2` | | Names of the heaters | `temp_name_1`, `temp_name_2` |
+| `tp1`, `tp2` | °C | Probe temperatures. 127 means no probe | `temp_1`, `temp_2`. -1 means no probe |
+| `pt1`, `pt2` | °C | Probe temperatures the app uses when `tp1` and `tp2` are missing ? | |
+| `rbc` | | A relay board is connected ? The app shows temperatures only when this is set | |
+| `r1a`, `r2a` | | Relay 1 and 2 active ? | `r1a`, `r2a` |
+| `r1b`, `r2b` | | Unknown. The app does not read them | `r1b` |
+| `bsm` | | 1 while a manual boost is active | `is_boosting` |
+| `bst` | | 1 while a timed boost is active | |
+| `rbt` | s | Remaining boost time | `remaining_boost_time` |
+| `hsk` | 0.1 °C | Heatsink temperature | `hsk`, in °C |
+| `tc1`, `tc2` | °C | Temperatures of a Warmstone heater. The app shows the highest ? | |
+| `batteryDischargeEnabled` | | The Eddi may use Libbi battery power | |
 
 ### Libbi
 
-| Field | Unit | Meaning |
-| --- | --- | --- |
-| `soc` | % | State of charge |
-| `mbc` | Wh | Battery size |
-| `mic` | W | Inverter size |
-| `lmo` | | Mode: `STOP`, `BALANCE` (Normal) or `DRAIN` (Export). The app also knows `CAPTURE`, `CHARGE` and `MATCH` |
-| `pvDirectlyConnected` | | Solar panels are connected to the Libbi itself |
-| `batteryDischargingBoost` | | The battery supplies a boost ? |
-| `countryCode` | | Country, such as `GBR` |
-| `isp` | | Unknown. The app does not read it |
+| Field | Unit | Meaning | Library |
+| --- | --- | --- | --- |
+| `soc` | % | State of charge | `state_of_charge` |
+| `mbc` | Wh | Battery size | `battery_size`, in kWh |
+| `mic` | W | Inverter size | `inverter_size`, in kW |
+| `lmo` | | Mode: `STOP`, `BALANCE` (Normal) or `DRAIN` (Export). The app also knows `CAPTURE`, `CHARGE` and `MATCH` | `local_mode` |
+| `pvDirectlyConnected` | | Solar panels are connected to the Libbi itself | |
+| `batteryDischargingBoost` | | The battery supplies a boost ? | |
+| `countryCode` | | Country, such as `GBR` | |
+| `isp` | | Unknown. The app does not read it | |
 
 ## Energy history fields
 
@@ -107,20 +111,24 @@ Returned by [`/cgi-jdayhour-...` and `/cgi-jday-...`](api.md#energy-history), wi
 
 Times are in UTC. Energy is in joules: divide by 3,600,000 for kWh. A field that is 0 is left out, also `hr` and `min`.
 
-| Field | Meaning |
-| --- | --- |
-| `yr`, `mon`, `dom`, `dow`, `hr`, `min` | Date and time |
-| `imp`, `exp` | Grid import and export |
-| `gep` | Generated |
-| `gen` | Used by the generator itself, for example an inverter at night ? |
-| `h1d`, `h2d`, `h3d` | Green energy used by the device. The three are added up. Includes grid energy when a Zappi charges in Fast mode |
-| `h1b`, `h2b`, `h3b` | Boosted energy used by the device |
-| `pect1` to `pect6`, `nect1` to `nect6` | Positive and negative energy of each CT clamp |
-| `bcp1`, `bdp1` | Battery charge and discharge |
-| `ivi1`, `ive1` | Inverter import and export |
-| `pvp1` | Solar energy, only used from minute data |
-| `v1` | Voltage in 0.1 V |
-| `frq` | Frequency in 0.01 Hz |
+The Library column names the key in `history_data`, in kWh.
+
+| Field | Meaning | Library |
+| --- | --- | --- |
+| `yr`, `mon`, `dom`, `dow`, `hr`, `min` | Date and time | |
+| `imp`, `exp` | Grid import and export | `grid_import`, `grid_export` |
+| `gep` | Generated | `generated` |
+| `gen` | Used by the generator itself, for example an inverter at night ? | |
+| `h1d`, `h2d`, `h3d` | Green energy used by the device. Includes grid energy when a Zappi charges in Fast mode | `device_green`, added up |
+| `h1b`, `h2b`, `h3b` | Boosted energy used by the device | `device_boosted`, added up |
+| `pect1` to `pect6`, `nect1` to `nect6` | Positive and negative energy of each CT clamp | `ct_<name>`, positive minus negative |
+| `bcp1`, `bdp1` | Battery charge and discharge | `battery_charge`, `battery_discharge` |
+| `ivi1`, `ive1` | Inverter import and export | `inverter_import`, `inverter_export` |
+| `pvp1` | Solar energy | `pv_total`, only from minute data |
+| `v1` | Voltage in 0.1 V | |
+| `frq` | Frequency in 0.01 Hz | |
+
+`device_total` is `device_green` plus `device_boosted`.
 
 ## Boost timer fields
 
@@ -168,7 +176,6 @@ The app builds its Zappi status from this code, on firmware 3.112 and newer. The
 | 17 | Waiting for a limit |
 | 18 | The vehicle asks for ventilation |
 | 19 | Restarting |
-| 50 | Charging blocked |
 | 51 | Preconditioning the vehicle |
 | 52 | Switching phases |
 | 53 | Charging stopped |
@@ -179,7 +186,9 @@ The app builds its Zappi status from this code, on firmware 3.112 and newer. The
 | 60 | Waiting for the schedule |
 | 61 | Session stopped |
 
-Faults:
+Codes 0 and 3 have no text in the app.
+
+These codes are faults. The library also returns them in `fault`:
 
 | Code | Meaning |
 | --- | --- |
@@ -197,12 +206,13 @@ Faults:
 | 32 | Voltage mismatch |
 | 33 | Wrong phase rotation |
 | 34 | Wrong hardware |
+| 50 | Charging blocked |
 | 57 | Connection to the master device lost |
 | 58 | Grid CT clamp lost |
 
 ### Libbi status (`sta`)
 
-The app and the library do not agree on every code. No Libbi was available to check which is right.
+The library and the app name some codes differently, such as 51, 53 and 55. No Libbi was available to check which is right. An empty cell means that it has no name for the code.
 
 | Code | Library | App |
 | --- | --- | --- |
@@ -240,7 +250,59 @@ The app and the library do not agree on every code. No Libbi was available to ch
 | 253 | BMS Upgrading | Upgrading BMS |
 | 255 | | Unknown inverter status |
 
-The library knows more fault codes, from the user manual: see `STATES` in [libbi.py](../pymyenergi/libbi.py).
+These codes come from the user manual. The names are the library's:
+
+| Code | Library |
+| --- | --- |
+| 58 | Generation CT Polarity |
+| 101 | Battery Empty |
+| 151 | Inverter Undervoltage |
+| 152 | Inverter Overvoltage |
+| 153 | Inverter Under Frequency |
+| 154 | Inverter Over Frequency |
+| 157 | Battery Undervoltage |
+| 158 | Battery Voltage Low |
+| 159 | Battery Voltage High |
+| 160 | Overload |
+| 161 | GFCI Over Threshold |
+| 163 | Fan Fault |
+| 164 | Bat Under Capacity |
+| 165 | BMS Discharge Over Current |
+| 166 | BMS Charge Over Current |
+| 167 | BMS Over Voltage |
+| 168 | BMS Over Temperature |
+| 169 | BMS Discharge Temperature Low |
+| 170 | Battery Voltage Imbalance |
+| 171 | BMS Communications Fault |
+| 172 | BMS Under Voltage |
+| 173 | BMS Charge Temperature Low |
+| 174 | BMS Voltage High |
+| 175 | BMS Temperature High |
+| 176 | Grid CT Polarity |
+| 184 | Controller Undervoltage |
+| 185 | Controller Overvoltage |
+| 186 | Controller Under Frequency |
+| 187 | Controller Over Frequency |
+| 190 | BMS Calibrating |
+| 201 | Soft Timeout |
+| 202 | Internal Voltage Short |
+| 203 | GFCI Sensor Fault |
+| 205 | Bus Low Fault |
+| 206 | Bus High Fault |
+| 207 | Bus Short Fault |
+| 208 | PV ISO Under |
+| 209 | PV Input Short Circuit |
+| 210 | Bypass Relay Fault |
+| 211 | Inverter Overcurrent |
+| 212 | Inverter DC Over |
+| 213 | Ambient Over Temperature |
+| 214 | Sink Over Temperature |
+| 215 | Grid Relay Fault |
+| 216 | Discharge Overcurrent |
+| 217 | Charge Overcurrent |
+| 219 | Inverter Abnormal |
+| 220 | EPS Relay Fault |
+| 232 | SCI Fault |
 
 ### Charge mode (`zmo`)
 
@@ -261,18 +323,19 @@ The library knows more fault codes, from the user manual: see `STATES` in [libbi
 | `C1` | Vehicle ready to charge |
 | `C2` | Charging |
 | `F` | Fault |
+| `U` | Unknown ? |
 
 ### Lock settings (`lck`)
 
 A sum of these values:
 
-| Value | Meaning |
-| --- | --- |
-| 1 | Locked now |
-| 2 | Lock when plugged in |
-| 4 | Lock when unplugged |
-| 8 | Charge when locked |
-| 16 | Charge session allowed |
+| Value | Meaning | Library |
+| --- | --- | --- |
+| 1 | Locked now | `locked` |
+| 2 | Lock when plugged in | `lock_when_pluggedin` |
+| 4 | Lock when unplugged | `lock_when_unplugged` |
+| 8 | Charge when locked | `charge_when_locked` |
+| 16 | Charge session allowed | `charge_session_allowed` |
 
 Example: 24 is 8 + 16.
 

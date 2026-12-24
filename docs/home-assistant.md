@@ -152,7 +152,7 @@ How pymyenergi compares with [Build a Python library](https://contributors.home-
 | Public repository and issue tracker | Yes |
 | Published to PyPI by a public workflow, from a matching tag | Yes, the workflow checks the tag |
 | Caller can pass in the web session | Yes, `asyncClient`. It is httpx, not the recommended aiohttp |
-| Separate errors for a wrong login and a failed connection | Yes, except for the first app login. See [Errors](library.md#errors) |
+| Separate errors for a wrong login and a failed connection | Yes. See [Errors](library.md#errors) |
 | Async | Mostly. The app login blocks, so create the `Connection` in a thread |
 | No stored tokens | Yes, they are only kept in memory |
 | Values passed on without interpretation | Mostly. Units are scaled, codes become names, and home consumption is calculated |
