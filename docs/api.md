@@ -182,7 +182,7 @@ Whether the device carried it out shows later in the status field [`cmt`](api-fi
 | `/cgi-cancel-smartregs-charge-delay-Z<serial>` | Cancel the smart charging regulations delay | `cancel_smartregs_charge_delay()` |
 | `/cgi-set-priority-Z<serial>-<priority>` | Set the device priority | `set_priority()` |
 
-A Zappi 3 is [reported](https://github.com/CJNE/ha-myenergi/issues/944) to accept the mode command and ignore it.
+A Zappi 3 is [reported](https://github.com/CJNE/ha-myenergi/issues/944) to accept the mode command and ignore it, so the library does not send it to one.
 
 #### Eddi
 

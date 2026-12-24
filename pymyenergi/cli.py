@@ -12,6 +12,7 @@ from pymyenergi.client import device_factory
 from pymyenergi.connection import Connection
 from pymyenergi.eddi import BOOST_TARGETS
 from pymyenergi.eddi import EDDI_MODES
+from pymyenergi.exceptions import UnsupportedCommand
 from pymyenergi.exceptions import WrongCredentials
 from pymyenergi.libbi import LIBBI_MODES
 from pymyenergi.zappi import CHARGE_MODES
@@ -229,6 +230,8 @@ async def main(args):
                     )
     except WrongCredentials:
         sys.exit("Wrong username or password")
+    except UnsupportedCommand as err:
+        sys.exit(err.message)
 
 
 def cli():
