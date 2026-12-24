@@ -143,3 +143,20 @@ async def test_totals_include_ct4_to_ct6():
         await client.refresh()
 
     assert client.power_battery == 123
+
+
+async def test_device_missing_from_a_reply_is_marked():
+    """A device that drops out of the reply is kept and marked until it is back."""
+    both = {"devices": [{"eddi": [{"sno": 1}, {"sno": 2}]}], "keys": {"site": []}}
+    one = {"devices": [{"eddi": [{"sno": 1}]}], "keys": {"site": []}}
+    client = MyenergiClient(conn)
+
+    with patch(
+        "pymyenergi.client.MyenergiClient.fetch_data", side_effect=[both, one, both]
+    ):
+        await client.refresh()
+        assert [d.in_last_reply for d in client.devices.values()] == [True, True]
+        await client.refresh()
+        assert [d.in_last_reply for d in client.devices.values()] == [True, False]
+        await client.refresh()
+        assert [d.in_last_reply for d in client.devices.values()] == [True, True]

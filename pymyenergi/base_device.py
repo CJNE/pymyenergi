@@ -76,6 +76,8 @@ class BaseDevice(ABC):
         self._serialno = serialno
         self._data = data or {}
         self._name = None
+        # False while the hub's reply leaves this device out: its data is old
+        self.in_last_reply = True
         self.is_vhub_enabled = self._data.get("isVHubEnabled", False)
         self.ct_groups = {}
         self.refresh_ct_groups()
