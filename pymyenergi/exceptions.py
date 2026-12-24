@@ -47,9 +47,20 @@ class MyenergiException(Exception):
         return self.message or super().__str__() or type(self).__name__
 
 
+# Logs use the same stand-ins as ha-myenergi diagnostics: 90000001, 90000002, ...
+_FIRST_MOCK_SERIAL = 90000001
+_mock_serials = {}
+
+
+def register_serials(serials):
+    """Give each serial its stand-in, numbered in order of the serials."""
+    for serial in sorted(str(serial) for serial in serials):
+        _mock_serials.setdefault(serial, _FIRST_MOCK_SERIAL + len(_mock_serials))
+
+
 def mask_serial(serial):
-    """A serial number for logs: only its last three digits."""
-    return f"***{str(serial)[-3:]}"
+    """A serial number for logs: its stand-in, never a digit of the real one."""
+    return str(_mock_serials.get(str(serial), "**redacted**"))
 
 
 def redact_query(url):

@@ -8,35 +8,52 @@ import logging
 import httpx
 import pytest
 
+from pymyenergi import exceptions
 from pymyenergi.client import MyenergiClient
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import redact_query
+from pymyenergi.exceptions import register_serials
 from pymyenergi.exceptions import unexpected_response
 
 SERVER = "s18.myenergi.net"
 
 
-def test_serials_in_addresses_are_masked():
-    """Each kind of address keeps only the last three digits of a serial."""
-    assert redact_query("/cgi-jstatus-Z12345678") == "/cgi-jstatus-Z***678"
-    assert redact_query("/cgi-zappi-mode-Z12345678-1-0-0-0000") == (
-        "/cgi-zappi-mode-Z***678-1-0-0-0000"
+@pytest.fixture(autouse=True)
+def no_known_serials(monkeypatch):
+    """Each test starts without serials seen by an earlier one."""
+    monkeypatch.setattr(exceptions, "_mock_serials", {})
+
+
+def test_serials_in_addresses_get_stand_ins():
+    """The same stand-ins as ha-myenergi diagnostics, in order of the serials."""
+    register_serials([87654321, 12345678])
+
+    assert redact_query("/cgi-jstatus-Z12345678") == "/cgi-jstatus-Z90000001"
+    assert redact_query("/cgi-zappi-mode-Z87654321-1-0-0-0000") == (
+        "/cgi-zappi-mode-Z90000002-1-0-0-0000"
     )
     assert redact_query("/cgi-jlock-12345678-00000010") == (
-        "/cgi-jlock-***678-00000010"
+        "/cgi-jlock-90000001-00000010"
     )
     assert redact_query("/api/x?serialNo=12345678") == "/api/x?serialNo=***"
     assert redact_query("/cgi-jdayhour-E12345678-2026-12-24-0-24") == (
-        "/cgi-jdayhour-E***678-2026-12-24-0-24"
+        "/cgi-jdayhour-E90000001-2026-12-24-0-24"
     )
 
 
-def test_serials_in_reply_field_names_are_masked():
+def test_a_serial_not_seen_in_a_refresh_is_hidden():
+    """No digit of an unknown serial is shown."""
+    assert redact_query("/cgi-jstatus-Z12345678") == "/cgi-jstatus-Z**redacted**"
+
+
+def test_serials_in_reply_field_names_get_stand_ins():
     """An error lists the reply's field names, which can be serial numbers."""
+    register_serials([12345678])
+
     error = unexpected_response("/cgi-jdayhour-Z12345678-2026", {"U12345678": {}})
 
     assert "12345678" not in str(error)
-    assert "U***678" in str(error)
+    assert "U90000001" in str(error)
 
 
 @pytest.mark.asyncio
@@ -61,7 +78,8 @@ async def test_a_refresh_logs_no_serials(httpx_mock, caplog):
         await client.refresh()
 
     messages = [r.getMessage() for r in caplog.records if r.name.startswith("pymy")]
-    assert any("***678" in message for message in messages)
+    assert any("zappi 90000001" in message for message in messages)
+    assert any("/cgi-jstatus-*" in message for message in messages)
     for serial in ("12345678", "87654321", "10000000"):
         assert not [message for message in messages if serial in message]
 
@@ -84,4 +102,4 @@ async def test_a_new_device_is_logged_with_its_firmware(httpx_mock, caplog):
         client = MyenergiClient(Connection("10000000", "key", asyncClient=http))
         await client.refresh()
 
-    assert "Adding zappi ***678 (fwv 3560S5.418)" in caplog.messages
+    assert "Adding zappi 90000001 (fwv 3560S5.418)" in caplog.messages

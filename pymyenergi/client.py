@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import mask_serial
+from pymyenergi.exceptions import register_serials
 from pymyenergi.exceptions import unexpected_response
 
 from . import CT_BATTERY
@@ -206,6 +207,15 @@ class MyenergiClient:
         data = await self.fetch_data()
         self._data = data["devices"]
         self._keys = data["keys"]
+        # All at once, so they are numbered as in ha-myenergi diagnostics
+        register_serials(
+            device["sno"]
+            for grp in self._data
+            for key, devices in grp.items()
+            if key in DEVICE_TYPES
+            for device in devices
+            if "sno" in device
+        )
         seen = set()
         for grp in self._data:
             keys = list(grp.keys())
