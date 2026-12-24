@@ -22,7 +22,8 @@ An async Python library and command line tool for [myenergi](https://myenergi.co
 - [Command line](https://github.com/CJNE/pymyenergi/blob/main/docs/cli.md): every `myenergi` command, with examples
 - [Library](https://github.com/CJNE/pymyenergi/blob/main/docs/library.md): classes, methods, properties and errors
 - [Home Assistant](https://github.com/CJNE/pymyenergi/blob/main/docs/home-assistant.md): how ha-myenergi uses the library
-- [Backend APIs](https://github.com/CJNE/pymyenergi/blob/main/docs/api.md): the myenergi servers, logins, endpoints and fields
+- [Backend APIs](https://github.com/CJNE/pymyenergi/blob/main/docs/api.md): the myenergi servers, logins and endpoints
+- [Reply fields and codes](https://github.com/CJNE/pymyenergi/blob/main/docs/api-fields.md): what the fields and status codes in the replies mean
 
 ## Installation
 
