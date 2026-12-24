@@ -5,8 +5,13 @@ from .exceptions import MyenergiException
 
 _LOGGER = logging.getLogger(__name__)
 
-# Seconds between reads. The margin only changes when someone changes it.
-EXPORT_MARGIN_MAX_AGE = 3600
+# Seconds between reads of app settings. They only change when someone changes them.
+APP_SETTINGS_INTERVAL = 300
+
+
+def app_read_due(read_at):
+    """Whether app settings last asked for at `read_at` should be asked for again."""
+    return read_at is None or monotonic() - read_at >= APP_SETTINGS_INTERVAL
 
 
 class ExportMarginMixin:
@@ -18,28 +23,30 @@ class ExportMarginMixin:
     """
 
     _export_margin_read_at = None
+    _export_margin_failed = False
 
     async def _refresh_export_margin(self):
         """Read the export margin from the app, if there is an app login.
 
-        Every poll calls this, so it asks the app at most once an hour, also
-        after a failed read.
+        Every poll calls this, so it asks the app at most every 5 minutes, also
+        after a failed read. A failure is warned about once, until a read works.
         """
         if not (self._connection.app_email and self._connection.app_password):
             return
-        now = monotonic()
-        last = self._export_margin_read_at
-        if last is not None and now - last < EXPORT_MARGIN_MAX_AGE:
+        if not app_read_due(self._export_margin_read_at):
             return
-        self._export_margin_read_at = now
+        self._export_margin_read_at = monotonic()
         try:
             settings = await self._connection.trpc_get(
                 "device.userDeviceSettings.getSettings",
                 {"deviceSerialNo": str(self._serialno)},
             )
         except MyenergiException as e:
-            _LOGGER.warning(f"Could not fetch the export margin: {e}")
+            level = logging.DEBUG if self._export_margin_failed else logging.WARNING
+            _LOGGER.log(level, f"Could not fetch the export margin: {e}")
+            self._export_margin_failed = True
             return
+        self._export_margin_failed = False
         # A reply of the wrong type leaves the margin unknown
         if not isinstance(settings, dict):
             settings = {}
@@ -52,7 +59,7 @@ class ExportMarginMixin:
     def export_margin(self):
         """Export margin in W, None unless app credentials are provided.
 
-        A change made in the myenergi app shows within an hour.
+        A change made in the myenergi app shows within 5 minutes.
         """
         if self._connection.app_email and self._connection.app_password:
             return self._extra_data.get("exportMargin")

@@ -44,14 +44,6 @@ def device_class_fixture(request):
     return request.param
 
 
-@pytest.fixture(name="clock")
-def clock_fixture(monkeypatch):
-    """A clock the test moves forward by hand, in seconds."""
-    now = [1000.0]
-    monkeypatch.setattr("pymyenergi.export_margin.monotonic", lambda: now[0])
-    return now
-
-
 def make_device(device_class, connection):
     return device_class(connection, SERIAL, {"sno": SERIAL})
 
@@ -120,7 +112,7 @@ async def test_failed_read_keeps_the_last_value(device_class, clock):
     device = make_device(device_class, conn)
     await device.refresh_extra()
     conn.settings = MyenergiException("CONNECTION_ERROR")
-    clock[0] += 3600
+    clock[0] += 300
 
     await device.refresh_extra()
 
@@ -128,14 +120,14 @@ async def test_failed_read_keeps_the_last_value(device_class, clock):
     assert device.export_margin == 150
 
 
-async def test_read_at_most_once_an_hour(device_class, clock):
-    """Every poll calls refresh_extra, but the margin is only read hourly."""
+async def test_read_at_most_every_five_minutes(device_class, clock):
+    """Every poll calls refresh_extra, but the margin is only read every 5 minutes."""
     conn = FakeConnection()
     device = make_device(device_class, conn)
     await device.refresh_extra()
     conn.settings = {"config": {"exportMargin": 200}}
 
-    clock[0] += 3599
+    clock[0] += 299
     await device.refresh_extra()
     assert len(conn.calls) == 1
     assert device.export_margin == 150
@@ -147,7 +139,7 @@ async def test_read_at_most_once_an_hour(device_class, clock):
 
 
 async def test_failed_read_is_not_repeated_on_the_next_poll(device_class, clock):
-    """A broken app server is asked again after an hour, not on every poll."""
+    """A broken app server is asked again after 5 minutes, not on every poll."""
     conn = FakeConnection()
     conn.settings = MyenergiException("CONNECTION_ERROR")
     device = make_device(device_class, conn)
@@ -156,6 +148,25 @@ async def test_failed_read_is_not_repeated_on_the_next_poll(device_class, clock)
     await device.refresh_extra()
 
     assert len(conn.calls) == 1
+
+
+async def test_failing_read_warns_once(device_class, clock, caplog):
+    """A broken app server is reported once, and again only after it recovered."""
+    conn = FakeConnection()
+    device = make_device(device_class, conn)
+    conn.settings = MyenergiException("CONNECTION_ERROR")
+    for _ in range(2):
+        await device.refresh_extra()
+        clock[0] += 300
+    assert caplog.text.count("Could not fetch the export margin") == 1
+
+    conn.settings = {"config": {"exportMargin": 150}}
+    await device.refresh_extra()
+    clock[0] += 300
+    conn.settings = MyenergiException("CONNECTION_ERROR")
+    await device.refresh_extra()
+
+    assert caplog.text.count("Could not fetch the export margin") == 2
 
 
 @pytest.mark.parametrize("settings", [[], 5, "x", {"config": []}, {"config": 5}])
