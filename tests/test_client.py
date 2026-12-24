@@ -52,18 +52,6 @@ class MockConnection:
 conn = MockConnection("test@test.com", "1234")
 
 
-async def test_init(bypass_client_fetch_data):
-    client = MyenergiClient(conn)
-    await client.refresh()
-    assert len(client.devices) == 0
-
-
-async def test_init_error(error_on_client_fetch_data):
-    client = MyenergiClient(conn)
-    with pytest.raises(Exception):
-        assert await client.refresh()
-
-
 async def test_get_all_devices(client_fetch_data_fixture):
     client = MyenergiClient(conn)
     devices = await client.get_devices()

@@ -19,9 +19,12 @@ def zappi(data):
         (4, "Waiting for surplus"),
         (8, "Waiting for EV"),
         (10, "EV is full"),
+        (11, "Check RCD"),
         (12, "Charging"),
         (52, "Phase switching in progress"),
         (53, "Charging stopped"),
+        (54, "Waiting"),
+        (59, "Not operative"),
         (61, "Session stopped"),
     ],
 )
@@ -47,6 +50,7 @@ def test_app_status_is_none_for_a_missing_or_unknown_code(data):
         (0b10000, 4, "Boosting"),
         (0b10000, 5, "EV is full"),
         (0b10000, 9, "Waiting for EV"),
+        (0b10000, None, "Waiting for EV"),
     ],
 )
 def test_app_status_for_zsh_6_is_locked_only_when_no_charge_is_allowed(
@@ -54,3 +58,11 @@ def test_app_status_for_zsh_6_is_locked_only_when_no_charge_is_allowed(
 ):
     """zsh 6 reads as in the app: the lock bits decide, otherwise sta does."""
     assert zappi({"zsh": 6, "lck": lck, "sta": sta}).app_status == expected
+
+
+@pytest.mark.parametrize(
+    "sta,expected", [(1, "Waiting for surplus"), (3, "Charging"), (5, "EV is full")]
+)
+def test_without_zsh_the_app_status_comes_from_sta(sta, expected):
+    """Firmware that sends no zsh gets the app's text for `sta`."""
+    assert zappi({"sta": sta}).app_status == expected

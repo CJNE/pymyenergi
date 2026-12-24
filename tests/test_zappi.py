@@ -10,7 +10,7 @@ pytestmark = pytest.mark.asyncio
 
 
 async def test_refresh(zappi_fetch_data_fixture, zappi_fetch_boost_data_fixture):
-    """Test Zappi data"""
+    """A refresh reads the mode and session energy from the reply."""
     zappi = Zappi({}, 16042300)
     await zappi.refresh()
     assert zappi.serial_number == 16042300

@@ -54,6 +54,12 @@ async def test_get_and_set(device_class):
     device = make_device(device_class, conn)
     await device.refresh_extra()
     assert device.export_margin == 150
+    assert conn.calls == [
+        (
+            "device.userDeviceSettings.getSettings",
+            {"deviceSerialNo": str(SERIAL)},
+        )
+    ]
 
     assert await device.set_export_margin(300)
 
