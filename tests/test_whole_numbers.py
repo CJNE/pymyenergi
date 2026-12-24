@@ -19,6 +19,8 @@ pytestmark = pytest.mark.asyncio
         (60.0, "/cgi-eddi-boost-E16042300-10-1-60"),
         ("60", "/cgi-eddi-boost-E16042300-10-1-60"),
         (0.0, "/cgi-eddi-boost-E16042300-1-1-0"),
+        (1.0, "/cgi-eddi-boost-E16042300-10-1-1"),
+        (0.5, "/cgi-eddi-boost-E16042300-1-1-0"),
     ],
 )
 async def test_eddi_boost_minutes(time, url):
