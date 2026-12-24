@@ -9,6 +9,11 @@ _LOGGER = logging.getLogger(__name__)
 APP_SETTINGS_INTERVAL = 300
 
 
+def app_read_due(read_at):
+    """Whether app settings last asked for at `read_at` should be asked for again."""
+    return read_at is None or monotonic() - read_at >= APP_SETTINGS_INTERVAL
+
+
 class AppRead:
     """Timing and warnings of one kind of app settings read of one device.
 
@@ -24,10 +29,9 @@ class AppRead:
 
     def due(self):
         """Whether to read now; if so, the 5 minutes start again."""
-        now = monotonic()
-        if self._read_at is not None and now - self._read_at < APP_SETTINGS_INTERVAL:
+        if not app_read_due(self._read_at):
             return False
-        self._read_at = now
+        self._read_at = monotonic()
         return True
 
     def failed(self, error):
