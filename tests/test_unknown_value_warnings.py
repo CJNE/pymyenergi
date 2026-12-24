@@ -1,6 +1,7 @@
 """A value from the API that the library cannot name is logged once as a warning"""
 
 import logging
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -80,6 +81,38 @@ def test_an_unknown_value_that_comes_back_is_warned_again(caplog):
     for sta in (99, 99, 3, 99, 99):
         zappi.data = {"zsh": 6, "sta": sta}
         zappi.status, zappi.app_status  # noqa: B018
+    assert len(warnings(caplog)) == 2
+
+
+# device class, API key, value without a name, how to read it, command
+COMMANDS = [
+    (Zappi, "zmo", 99, lambda d: d.charge_mode, lambda d: d.set_charge_mode("Eco")),
+    (
+        Zappi,
+        "phaseSetting",
+        "TWO_PHASE",
+        lambda d: d.num_phases,
+        lambda d: d.set_phase_setting("1"),
+    ),
+    (Eddi, "sta", 99, lambda d: d.status, lambda d: d.set_operating_mode("Stopped")),
+    (Libbi, "lmo", "CAPTURE", libbi_mode, lambda d: d.set_operating_mode("Normal")),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("device_class,key,value,read,command", COMMANDS)
+async def test_an_unknown_value_that_comes_back_after_a_command_is_warned_again(
+    caplog, device_class, key, value, read, command
+):
+    """A command replaces the value between two polls: its return is news."""
+    connection = AsyncMock()
+    connection.get.return_value = {"status": 0}
+    device = device_class(connection, 1, {key: value})
+    read(device)
+    await command(device)
+    assert device.data[key] != value
+    device.data = {key: value}
+    read(device)
     assert len(warnings(caplog)) == 2
 
 
