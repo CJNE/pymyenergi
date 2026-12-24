@@ -4,7 +4,6 @@ from pymyenergi.connection import Connection
 
 from . import ZAPPI
 from .base_device import BaseDevice
-from .base_device import name_at
 from .base_device import scaled
 from .export_margin import ExportMarginMixin
 
@@ -30,6 +29,58 @@ SMARTREGS_CHARGE_DELAY_STATES = {
     54: "Charge Start Delay",
     55: "Charge Finish Delay",
     56: "Smart Charge Delay",
+}
+# `zsh` codes, named after the status texts of the myenergi app (3.18.1)
+APP_STATES = {
+    1: "EV disconnected",
+    2: "EV disconnected",
+    4: "Waiting for surplus",
+    5: "Surplus available",
+    7: "Waiting for temperature",
+    8: "Waiting for EV",
+    9: "EV is preventing charging",
+    10: "EV is full",
+    11: "Checking RCD",
+    12: "Charging",
+    13: "Importing",
+    14: "Charge stopping",
+    17: "Waiting for limit",
+    18: "EV vent",
+    19: "Restarting",
+    21: "Wrong cable",
+    22: "Charging error",
+    23: "Lock fault",
+    24: "Charging error",
+    25: "PE fault",
+    26: "Communications error",
+    27: "Self test failed",
+    28: "Contactor fault",
+    29: "RCD tripped",
+    30: "Overload",
+    31: "Voltage fault",
+    32: "Voltage error",
+    33: "Wrong phase rotation",
+    34: "Wrong hardware detected",
+    50: "Charging blocked",
+    51: "EV preconditioning",
+    52: "Phase switching in progress",
+    53: "Charging stopped",
+    54: "Waiting for random delay",
+    55: "Finishing",
+    56: "Smart charge delay",
+    57: "Master lost",
+    58: "Grid CT lost",
+    59: "Not operative",
+    60: "Waiting for schedule",
+    61: "Session stopped",
+}
+# The app's text by `sta`, used for zsh 6 when a charge is allowed
+APP_STATES_BY_STA = {
+    1: "Waiting for surplus",
+    2: "Waiting for surplus",
+    3: "Charging",
+    4: "Boosting",
+    5: "EV is full",
 }
 PHASES_STRINGS = {
     "1": "SINGLE_PHASE",
@@ -91,7 +142,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
     @property
     def charge_mode(self):
         """Charge mode, one of Fast, Eco, Eco+ and Stopped"""
-        return name_at(CHARGE_MODES, self._data.get("zmo", 0))
+        return self._name_of("zmo", CHARGE_MODES, 0)
 
     @property
     def charge_added(self):
@@ -146,12 +197,25 @@ class Zappi(ExportMarginMixin, BaseDevice):
     @property
     def status(self):
         """Current status, one of Paused, Charging or Completed"""
-        return name_at(STATES, self._data.get("sta", 1))
+        return self._name_of("sta", STATES, 1)
+
+    @property
+    def app_status(self):
+        """Status as the myenergi app shows it, None for a code it does not name
+
+        More detailed than `status`, for example "Phase switching in progress".
+        """
+        zsh = self._data.get("zsh")
+        if zsh == 6:
+            if self.locked and not self.charge_session_allowed:
+                return "Locked"
+            return self._name_of("sta", APP_STATES_BY_STA) or "Waiting for EV"
+        return self._name_of("zsh", APP_STATES)
 
     @property
     def plug_status(self):
         """Plug status, one of EV Disconnected, EV Connected, Waiting for EV, EV Ready to charge, Charging or Fault"""
-        return PLUG_STATES.get(self._data.get("pst", "U"), "")
+        return self._name_of("pst", PLUG_STATES, "U") or ""
 
     @property
     def priority(self):
@@ -282,7 +346,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
 
     @property
     def num_phases(self):
-        return PHASES_STATES.get(self._data.get("phaseSetting", "1"), "")
+        return self._name_of("phaseSetting", PHASES_STATES) or ""
 
     @property
     def update_available(self):

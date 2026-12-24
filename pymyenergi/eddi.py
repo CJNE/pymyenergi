@@ -4,7 +4,6 @@ from pymyenergi.connection import Connection
 
 from . import EDDI
 from .base_device import BaseDevice
-from .base_device import name_at
 from .base_device import scaled
 
 _LOGGER = logging.getLogger(__name__)
@@ -71,7 +70,7 @@ class Eddi(BaseDevice):
     @property
     def status(self):
         """Current status, one of Paused, Charging or Completed"""
-        return name_at(STATES, self._data.get("sta", 1))
+        return self._name_of("sta", STATES, 1)
 
     @property
     def supply_frequency(self):
