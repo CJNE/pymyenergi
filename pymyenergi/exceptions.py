@@ -47,9 +47,20 @@ class MyenergiException(Exception):
         return self.message or super().__str__() or type(self).__name__
 
 
+def mask_serial(serial):
+    """A serial number for logs: only its last three digits."""
+    return f"***{str(serial)[-3:]}"
+
+
 def redact_query(url):
-    """The url without its query values (serials, hub and invitation ids), for logs."""
+    """The url without serial numbers and query values (hub, invitation ids), for logs."""
     path, mark, query = url.partition("?")
+    # For example /cgi-jstatus-Z12345678 and /cgi-jlock-12345678-00000010
+    path = re.sub(
+        r"(-[EHLZ]|-jlock-)(\d{4,})",
+        lambda match: match[1] + mask_serial(match[2]),
+        path,
+    )
     return path + mark + re.sub(r"=[^&]*", "=***", query)
 
 
@@ -62,7 +73,12 @@ def unexpected_response(url, body):
         return MyenergiException(
             f"Unexpected response from {url}: got {type(body).__name__}"
         )
-    message = f"Unexpected response from {url}: fields {sorted(body)}"
+    # Field names like U12345678 hold a serial number
+    fields = [
+        re.sub(r"\d{6,}", lambda match: mask_serial(match[0]), str(field))
+        for field in sorted(body)
+    ]
+    message = f"Unexpected response from {url}: fields {fields}"
     # status and statustext are the API's own error code and reason
     if "status" in body:
         message = f"{message}, status {body['status']} {body.get('statustext', '')}"

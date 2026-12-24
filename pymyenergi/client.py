@@ -3,6 +3,7 @@ from datetime import UTC
 from datetime import datetime
 
 from pymyenergi.connection import Connection
+from pymyenergi.exceptions import mask_serial
 from pymyenergi.exceptions import unexpected_response
 
 from . import CT_BATTERY
@@ -234,12 +235,12 @@ class MyenergiClient:
                         f"{existing_device.kind}-{existing_device.serial_number}",
                     )
                     _LOGGER.debug(
-                        f"Adding {existing_device.kind} {existing_device.name}"
+                        f"Adding {existing_device.kind} {mask_serial(serial)}"
                     )
                     self.devices[serial] = existing_device
                 else:
                     _LOGGER.debug(
-                        f"Updating {existing_device.kind} {existing_device.name}"
+                        f"Updating {existing_device.kind} {mask_serial(serial)}"
                     )
                     existing_device.data = device_data
 
@@ -256,12 +257,12 @@ class MyenergiClient:
             if serial in seen:
                 if device.missing_since is not None:
                     _LOGGER.info(
-                        f"{device.kind} {serial} is back in the myenergi reply"
+                        f"{device.kind} {mask_serial(serial)} is back in the myenergi reply"
                     )
                     device.missing_since = None
             elif device.missing_since is None:
                 _LOGGER.info(
-                    f"{device.kind} {serial} is missing from the myenergi reply"
+                    f"{device.kind} {mask_serial(serial)} is missing from the myenergi reply"
                 )
                 device.missing_since = datetime.now(UTC)
 
