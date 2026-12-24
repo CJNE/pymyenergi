@@ -2,7 +2,7 @@
 
 [ha-myenergi](https://github.com/CJNE/ha-myenergi) is the Home Assistant integration built on this library. This page explains which part of the library is behind each feature. To install, configure or remove the integration, follow the [ha-myenergi README](https://github.com/CJNE/ha-myenergi#readme).
 
-It describes the integration's `main` branch in December 2026. Each ha-myenergi release pins one exact pymyenergi version in its `manifest.json`, so a new library feature reaches Home Assistant only after that pin is raised.
+It describes the `main` branch of both projects on 24 December 2026, where ha-myenergi pins pymyenergi 0.3.3. The latest release can differ. Changes that are still in review are listed under [Not merged yet](#not-merged-yet).
 
 ## How it works together
 
@@ -21,16 +21,21 @@ Home Assistant  ->  ha-myenergi  ->  pymyenergi  ->  myenergi cloud  ->  hub  ->
 | Hub serial number and API key | `username` and `password` of `Connection` |
 | App email and password (optional) | `app_email` and `app_password` of `Connection` |
 
-At startup, the integration passes Home Assistant's shared httpx client to `Connection`. It creates the `Connection` in a worker thread, because the app login blocks.
+The integration passes Home Assistant's shared httpx client to `Connection`, with `lazy_app_login=True`. Creating the connection then does not go online, and a failing app login cannot stop the devices.
 
 ## Data updates
 
-Every 60 seconds by default, one update calls:
+| What | How often | Library method |
+| --- | --- | --- |
+| Devices | Every 60 seconds by default, at least 10 | `client.refresh()`: one request for all devices |
+| Devices after a command | After 5, 10 and 15 seconds | `client.refresh()` |
+| Energy of today, since local midnight | Every 5 minutes | `client.refresh_history()`: one request per Zappi, Eddi and Libbi |
+| App settings (app login) | At most every 5 minutes | Part of `client.refresh()`: one request per Zappi, three per Libbi |
+| Tariff (app login) | Every hour | `Hub`, see [Hub](library.md#hub) |
 
-1. `client.refresh()`: one request for all devices. With an app login, two more per Libbi, and one more per Zappi from pymyenergi 0.3.0.
-2. `client.refresh_history()`: one request per Zappi, Eddi and Libbi, for the energy since local midnight.
-
-The tariff is read separately, once an hour.
+- A failed energy read keeps the last values.
+- A device that is missing from the replies for 5 minutes becomes unavailable (`missing_since`).
+- A value the library does not know shows as unknown.
 
 ## Entities
 
@@ -38,55 +43,71 @@ The tariff is read separately, once an hour.
 
 | Entity | Library property |
 | --- | --- |
-| Power grid, Power import, Power export | `client.power_grid` |
-| Power generation, Power charging, Power battery | `client.power_generation`, `power_charging`, `power_battery` |
-| Home consumption | `client.consumption_home` |
-| Voltage grid, Frequency grid | `client.voltage_grid`, `frequency_grid` |
-| Grid import today, Grid export today | `client.energy_imported`, `energy_exported` |
-| Generated today, Green energy today | `client.energy_generated`, `energy_green` |
-| Tariff sensors (app login) | Read through `Connection`, see [Backend APIs](api.md#account-api) |
+| Grid power, Grid import power, Grid export power | `client.power_grid` |
+| Solar generation power, Total charging power, Battery power | `client.power_generation`, `power_charging`, `power_battery` |
+| Home power | `client.consumption_home` |
+| Grid voltage, Grid frequency | `client.voltage_grid`, `frequency_grid` |
+| Grid import energy today, Grid export energy today | `client.energy_imported`, `energy_exported` |
+| Solar generation energy today, Green energy today | `client.energy_generated`, `energy_green` |
+| Firmware, Serial number | `client.firmware_version`, `serial_number` |
 
-The library also has `client.hub` for the tariff, which the integration does not use yet.
+### Account
+
+Needs the app login.
+
+| Entity | Library method |
+| --- | --- |
+| Energy supplier, Energy tariff | `Hub.current_provider()` |
+| Import price | `Hub.price_schedules()`, or `Hub.price_intervals()` for a dynamic tariff |
 
 ### All devices
 
-Serial number, firmware, last update time, and power for each CT clamp. The Zappi and Eddi also have the energy of today for each CT clamp.
+| Entity | Library property |
+| --- | --- |
+| Last seen | `date`, `time` |
+| Firmware, Serial number | `firmware_version`, `serial_number` |
+| Power of each CT clamp in use, such as CT1 internal load power | `ct1.power` to `ct6.power` |
+| Power per kind of clamp, such as Internal load power | `ct_groups` |
+| Energy today per kind of clamp (Zappi, Eddi) | `history_data` |
+
+- Every device is linked to the hub. External CT clamps have a device of their own, such as "Zappi clamps".
+- New installs have the grid, generation and AC battery totals on the hub only. A Harvi keeps its totals.
 
 ### Zappi
 
 | Entity | Library property or method |
 | --- | --- |
 | Status, Plug status, Charge added session | `status`, `plug_status`, `charge_added` |
-| Energy used today, Green energy today | `energy_total`, `energy_green` |
-| Charge Mode (select) | `charge_mode`, `set_charge_mode()` |
-| Phase Setting (select) | `num_phases`, `set_phase_setting()` |
-| Minimum Green Level (number) | `minimum_green_level`, `set_minimum_green_level()` |
-| Device Priority (number) | `priority`, `set_priority()` |
+| Consumed energy today, Green energy today | `energy_total`, `energy_green` |
+| Charging mode (select) | `charge_mode`, `set_charge_mode()` |
+| Phase switching (select) | `num_phases`, `set_phase_setting()` |
+| Minimum green level (number) | `minimum_green_level`, `set_minimum_green_level()` |
+| Device priority (number) | `priority`, `set_priority()` |
 | Boost amount, Smart boost amount, PWM, Number of phases | `boost_amount`, `smart_boost_amount`, `pwm`, `num_phases` |
-| Locked, Lock when Plugged In, Lock when Unplugged, Charge When Locked | `locked`, `lock_when_pluggedin`, `lock_when_unplugged`, `charge_when_locked` |
-| Boosting Manual, Update available | `bsm`, `update_available` |
+| Locked, Lock when plugged in, Lock when unplugged, Charge when locked | `locked`, `lock_when_pluggedin`, `lock_when_unplugged`, `charge_when_locked` |
+| Manual boost, Update available | `bsm`, `update_available` |
 
 ### Eddi
 
 | Entity | Library property or method |
 | --- | --- |
-| Status, Active Heater, Energy consumed session | `status`, `active_heater`, `consumed_session` |
-| Energy used today, Green energy today | `energy_total`, `energy_green` |
+| Status, Active heater, Consumed energy session | `status`, `active_heater`, `consumed_session` |
+| Consumed energy today, Green energy today | `energy_total`, `energy_green` |
 | Temperature sensors, if fitted | `temp_1`, `temp_2` |
-| Operating Mode (select) | `status`, `set_operating_mode()` |
-| Heater Priority, Device Priority (number) | `set_heater_priority()`, `set_priority()` |
+| Operating mode (select) | `status`, `set_operating_mode()` |
+| Heater priority, Device priority (number) | `set_heater_priority()`, `set_priority()` |
 | Relay 1, Relay 2 | `r1a`, `r2a` |
 
 ### Libbi
 
 | Entity | Library property or method |
 | --- | --- |
-| Status, SoC, Battery size, Inverter size, Voltage, Frequency | `status`, `state_of_charge`, `battery_size`, `inverter_size`, `supply_voltage`, `supply_frequency` |
-| Battery charge and discharge, grid import and export, solar generation today | `battery_charge`, `battery_discharge`, `grid_import`, `grid_export`, `generated` |
-| Operating Mode (select) | `local_mode`, `set_operating_mode()` |
-| Device Priority (number) | `set_priority()` |
-| Charge target, Charge Target (%) (app login) | `charge_target`, `set_charge_target()` |
-| Charge from grid (switch, app login) | `charge_from_grid`, `set_charge_from_grid()` |
+| Status, State of charge, Battery size, Inverter size, Voltage, Frequency | `status`, `state_of_charge`, `battery_size`, `inverter_size`, `supply_voltage`, `supply_frequency` |
+| Battery charge, battery discharge, grid import, grid export and solar generation energy today | `battery_charge`, `battery_discharge`, `grid_import`, `grid_export`, `generated` |
+| Operating mode (select) | `local_mode`, `set_operating_mode()` |
+| Device priority (number) | `set_priority()` |
+| Charge target energy (sensor), Charge target (number, in %) (app login) | `charge_target`, `set_charge_target()` |
+| Charging from the grid (switch, app login) | `charge_from_grid`, `set_charge_from_grid()` |
 
 ## Actions
 
@@ -98,7 +119,7 @@ Serial number, firmware, last update time, and power for each CT clamp. The Zapp
 | `myenergi.myenergi_unlock` | `Zappi.unlock()` |
 | `myenergi.myenergi_eddi_boost` | `Eddi.manual_boost()` |
 | `myenergi.myenergi_libbi_charge_target` | `Libbi.set_charge_target()`, in Wh |
-| `myenergi.set_tariff_prices`, `myenergi.set_energy_tariff` | Sent through `Connection`, see [Backend APIs](api.md#account-api) |
+| `myenergi.set_tariff_prices`, `myenergi.set_energy_tariff` | `Hub.save_price_schedules()`, `Hub.save_location()` |
 
 Example: boost with 5 kWh when a button is pressed.
 
@@ -111,14 +132,32 @@ automation:
     actions:
       - action: myenergi.myenergi_boost
         target:
-          entity_id: select.zappi_charge_mode
+          entity_id: select.zappi_charging_mode
         data:
           amount: 5
 ```
 
+Installs from before the name change keep their older entity IDs, such as `select.zappi_charge_mode`.
+
 ## In the library, not yet in Home Assistant
 
-Zappi and Libbi export margin, Zappi smart charging delay and its cancel command, and tamper flag.
+- Export margin of the Zappi and Libbi
+- Zappi smart charging delay and its cancel command
+- Zappi cover removed (`being_tampered_with`)
+
+## Not merged yet
+
+These ha-myenergi changes are in review. Names can still change.
+
+| Change | Library | Pull request |
+| --- | --- | --- |
+| Zappi: Smart boost, Timed boost, Smart boost ready by | `bss`, `bst`, `smart_boost_start_hour`, `smart_boost_start_minute` | [966](https://github.com/CJNE/ha-myenergi/pull/966) |
+| Zappi: Plugged in, Charging | `plugged_in`, `is_charging` | [952](https://github.com/CJNE/ha-myenergi/pull/952) |
+| Zappi: Problem, Last error, Clear last error | `fault` | [953](https://github.com/CJNE/ha-myenergi/pull/953) |
+| Zappi: Status with the texts of the myenergi app | `app_status` | [954](https://github.com/CJNE/ha-myenergi/pull/954) |
+| Zappi: Active boost | `active_boost` | [955](https://github.com/CJNE/ha-myenergi/pull/955) |
+
+952 to 955 also need a pymyenergi release after 0.3.3.
 
 ## Known limitations
 
@@ -152,8 +191,8 @@ How pymyenergi compares with [Build a Python library](https://contributors.home-
 | Public repository and issue tracker | Yes |
 | Published to PyPI by a public workflow, from a matching tag | Yes, the workflow checks the tag |
 | Caller can pass in the web session | Yes, `asyncClient`. It is httpx, not the recommended aiohttp |
-| Separate errors for a wrong login and a failed connection | Yes, except for the first app login. See [Errors](library.md#errors) |
-| Async | Mostly. The app login blocks, so create the `Connection` in a thread |
+| Separate errors for a wrong login and a failed connection | Yes. See [Errors](library.md#errors) |
+| Async | Mostly. The app login blocks at creation, unless you use `lazy_app_login=True` |
 | No stored tokens | Yes, they are only kept in memory |
 | Values passed on without interpretation | Mostly. Units are scaled, codes become names, and home consumption is calculated |
 

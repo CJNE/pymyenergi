@@ -67,7 +67,7 @@ print(client.power_grid, client.energy_imported)
 | `get_devices_sync(kind="all")` | Return the devices of the last refresh |
 | `get_power_totals()` | Return all site totals as a dictionary |
 
-A device that is missing from a reply is kept, with its last values, and updated again when it returns. This is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
+A device that is missing from a reply is kept, with its last values, and updated again when it returns. `missing_since` tells since when. This is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
 
 `client.hub` is the [Hub](#hub), which holds the tariff. `refresh()` does not read it.
 
@@ -101,25 +101,31 @@ await zappi.refresh()
 | `data` | The raw API reply |
 | `ct1`, `ct2`, `ct3` | CT clamps, each with `name`, `power` (W) and `phase`. Zappi and Libbi also have `ct4` to `ct6` |
 | `ct_groups` | Power added up per CT name |
+| `missing_since` | UTC time since when the hub's replies leave the device out, `None` when it is there |
+| `is_vhub_enabled` | The device has a built-in hub that is in use |
 | `refresh()` | Read this device again |
 | `refresh_history_data(from_date, how_long, resolution)` | Store energy in `history_data` |
 | `energy_today()` | Return today's energy in kWh, from midnight UTC |
 | `app_settings()` | The device's settings as the app reads them. Needs the app login. May hold PIN codes: never log it |
 | `history_energy_hours(date_from, how_long)`, `history_energy_minutes(date_from, how_long)` | Return energy over another period |
 
-The API has no energy history for a Harvi. `energy_total` and `energy_green` (Zappi, Eddi, Libbi) are 0 until history is read.
+The API has no energy history for a Harvi. `energy_total` and `energy_green` (Zappi, Eddi, Libbi) are `None` until history is read.
 
 ### Zappi
 
 | Property | Meaning |
 | --- | --- |
 | `status` | Paused, Charging, Boosting or Completed |
+| `app_status` | Status as the myenergi app shows it, such as "EV is full". See [Detailed Zappi status](api-fields.md#detailed-zappi-status-zsh) |
+| `fault` | Text of the current fault, `None` without one |
+| `plugged_in`, `is_charging` | `True`, `False`, or `None` when unknown |
 | `plug_status` | EV Disconnected, EV Connected, Waiting for EV, EV ready to charge, Charging or Fault |
 | `charge_mode` | Fast, Eco, Eco+ or Stopped |
 | `charge_added` | kWh added this session |
 | `num_phases` | Phase setting: `1`, `3` or `auto` |
 | `priority`, `minimum_green_level` | Priority, and minimum green level in % |
 | `locked`, `lock_when_pluggedin`, `lock_when_unplugged`, `charge_when_locked`, `charge_session_allowed` | Lock settings |
+| `active_boost` | `"Manual"`, `"Smart"`, `"Timer"` or `"None"`. `None` when unknown |
 | `boost_amount`, `smart_boost_amount`, `smart_boost_start_hour`, `smart_boost_start_minute` | Boost settings. Amounts in kWh. The smart boost hour and minute are when it must be ready, despite their names |
 | `power_grid`, `power_generated`, `supply_voltage`, `supply_frequency` | W, W, V and Hz |
 | `smartregs_charge_delay`, `being_tampered_with`, `update_available` | Smart charging delay, cover removed, firmware update |
@@ -128,7 +134,7 @@ The API has no energy history for a Harvi. `energy_total` and `energy_green` (Za
 | Method | What it does |
 | --- | --- |
 | `set_charge_mode(mode)`, `stop_charge()` | Change the mode, or stop |
-| `start_boost(kwh)`, `stop_boost()` | Boost. Returns `False` unless in Eco or Eco+ |
+| `start_boost(kwh)`, `stop_boost()` | Start or stop a boost. `start_boost()` returns `False` unless in Eco or Eco+ |
 | `start_smart_boost(kwh, "07:00")` | Boost, ready by a time |
 | `set_minimum_green_level(percent)`, `set_priority(number)`, `set_phase_setting("1", "3" or "auto")` | Change a setting |
 | `unlock()` | Allow the current charge session |
@@ -214,7 +220,8 @@ With several hubs on one account, the first one is used. You can also make `Hub(
 
 - A control method returns `True` when the command was sent. `False` means it was not carried out, for example without the app login.
 - `True` does not confirm that the device acted. Refresh to see the result.
-- A status or charge mode the library does not know is `None`. The API can add values at any time.
+- A reading the API did not send is `None`. A few older properties return -1, 0 or an empty text instead, such as `minimum_green_level`. Power is 0 only when the API sent 0.
+- A status or charge mode the library does not know is `None` too. The library logs a warning with the raw value once, each time it appears. Please report it, so it can get a name.
 
 ## Errors
 
@@ -246,12 +253,8 @@ except MyenergiException as err:
 | `MISSING_SERVER_NAME`, `INVALID_SERVER_NAME` | The reply did not come from a myenergi server |
 | `APP_LOGIN_REFUSED`, `APP_LOGIN_REFUSED: ...` | The app login needs the user: wrong password, MFA or a forced password change |
 | `APP_LOGIN_ERROR: ...` | Signing in or renewing the app login failed, try again later |
-| `APP_REPLY_NOT_JSON`, `APP_REPLY_UNEXPECTED`, `Unexpected response from ...` | The API answered something else than expected |
-
-Two cases do not use these classes yet:
-
-- A wrong app email or password when creating the `Connection` raises `botocore.exceptions.ClientError`.
-- A hub reply that is not JSON raises `ValueError`.
+| `COMMAND_REFUSED_<status>` | The hub refused a command |
+| `HUB_REPLY_NOT_JSON`, `APP_REPLY_NOT_JSON`, `APP_REPLY_UNEXPECTED`, `Unexpected response from ...` | The API answered something else than expected |
 
 The export margin of a Zappi or Libbi is optional: if reading it fails, even because the app login is refused, `refresh()` logs a warning and keeps the last value.
 
