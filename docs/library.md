@@ -220,7 +220,7 @@ With several hubs on one account, the first one is used. You can also make `Hub(
 
 - A control method returns `True` when the command was sent. `False` means it was not carried out, for example without the app login.
 - `True` does not confirm that the device acted. Refresh to see the result.
-- A value the API did not send is `None`. Power is 0 only when the API sent 0.
+- A reading the API did not send is `None`. A few older properties return -1, 0 or an empty text instead, such as `minimum_green_level`. Power is 0 only when the API sent 0.
 - A status or charge mode the library does not know is `None` too. The library logs a warning with the raw value once, each time it appears. Please report it, so it can get a name.
 
 ## Errors
