@@ -216,6 +216,16 @@ class Zappi(ExportMarginMixin, BaseDevice):
         return self._name_of("zsh", ZSH_STATUS)
 
     @property
+    def active_boost(self):
+        """Running boost: Manual, Smart, Timer or "None"; None without boost flags"""
+        flags = {"Manual": "bsm", "Smart": "bss", "Timer": "bst"}
+        for boost, key in flags.items():
+            if self._data.get(key) == 1:
+                return boost
+        values = [self._data[key] for key in flags.values() if key in self._data]
+        return "None" if values and all(value == 0 for value in values) else None
+
+    @property
     def fault(self):
         """Text of the current fault, None when there is no fault"""
         zsh = self._data.get("zsh")
