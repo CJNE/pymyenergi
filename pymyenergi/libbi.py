@@ -1,4 +1,5 @@
 import logging
+from time import monotonic
 
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
@@ -6,7 +7,9 @@ from pymyenergi.exceptions import unexpected_response
 
 from . import LIBBI
 from .base_device import BaseDevice
+from .base_device import scaled
 from .export_margin import ExportMarginMixin
+from .export_margin import app_read_due
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,6 +102,9 @@ LIBBI_MODE_CONFIG = {
 class Libbi(ExportMarginMixin, BaseDevice):
     """Libbi Client for myenergi API."""
 
+    _app_settings_read_at = None
+    _app_settings_failed = False
+
     def __init__(self, connection: Connection, serialno, data=None) -> None:
         self.history_data = {}
         self._extra_data = {}
@@ -107,12 +113,20 @@ class Libbi(ExportMarginMixin, BaseDevice):
     async def refresh_extra(self):
         # only refresh this data if we have app credentials
         if self._connection.app_email and self._connection.app_password:
-            # A failing app login must not stop the hub data from being read
-            try:
-                await self._refresh_app_settings()
-            except MyenergiException as e:
-                _LOGGER.warning(f"Could not fetch the libbi app settings: {e}")
-                return
+            # Every poll calls this; the app is asked every 5 minutes at most
+            if app_read_due(self._app_settings_read_at):
+                self._app_settings_read_at = monotonic()
+                # A failing app login must not stop the hub data from being read
+                try:
+                    await self._refresh_app_settings()
+                except MyenergiException as e:
+                    level = (
+                        logging.DEBUG if self._app_settings_failed else logging.WARNING
+                    )
+                    _LOGGER.log(level, f"Could not fetch the libbi app settings: {e}")
+                    self._app_settings_failed = True
+                    return
+                self._app_settings_failed = False
 
             await self._refresh_export_margin()
 
@@ -200,37 +214,37 @@ class Libbi(ExportMarginMixin, BaseDevice):
     @property
     def supply_voltage(self):
         """Supply voltage in V"""
-        return self._data.get("vol", 0) / 10
+        return scaled(self._data.get("vol"), 10)
 
     @property
     def consumed_session(self):
         """Energy diverted this session kWh"""
-        return self._data.get("che", 0)
+        return self._data.get("che")
 
     @property
     def power_grid(self):
         """Grid power in W"""
-        return self._data.get("grd", 0)
+        return self._data.get("grd")
 
     @property
     def power_generated(self):
         """Generated power in W"""
-        return self._data.get("gen", 0)
+        return self._data.get("gen")
 
     @property
     def energy_total(self):
         """Device total energy from history data"""
-        return self.history_data.get("device_total", 0)
+        return self.history_data.get("device_total")
 
     @property
     def energy_green(self):
         """Device green energy from history data"""
-        return self.history_data.get("device_green", 0)
+        return self.history_data.get("device_green")
 
     @property
     def state_of_charge(self):
         """State of Charge in %"""
-        return self._data.get("soc", 0)
+        return self._data.get("soc")
 
     @property
     def priority(self):
@@ -240,37 +254,37 @@ class Libbi(ExportMarginMixin, BaseDevice):
     @property
     def battery_size(self):
         """Battery size in kwh"""
-        return self._data.get("mbc", 0) / 1000
+        return scaled(self._data.get("mbc"), 1000)
 
     @property
     def inverter_size(self):
         """Inverter size in kwh"""
-        return self._data.get("mic", 0) / 1000
+        return scaled(self._data.get("mic"), 1000)
 
     @property
     def grid_import(self):
         """Grid import from history data"""
-        return self.history_data.get("grid_import", 0)
+        return self.history_data.get("grid_import")
 
     @property
     def grid_export(self):
         """Grid export from history data"""
-        return self.history_data.get("grid_export", 0)
+        return self.history_data.get("grid_export")
 
     @property
     def battery_charge(self):
         """Battery charge from history data"""
-        return self.history_data.get("battery_charge", 0)
+        return self.history_data.get("battery_charge")
 
     @property
     def battery_discharge(self):
         """Battery discharge from history data"""
-        return self.history_data.get("battery_discharge", 0)
+        return self.history_data.get("battery_discharge")
 
     @property
     def generated(self):
         """Solar generation from history data"""
-        return self.history_data.get("generated", 0)
+        return self.history_data.get("generated")
 
     @property
     def charge_from_grid(self):
@@ -385,7 +399,7 @@ class Libbi(ExportMarginMixin, BaseDevice):
         ret = ret + f"CT 5 {self.ct5.name} {self.ct5.power}W phase {self.ct5.phase}\n"
         ret = ret + f"CT 6 {self.ct6.name} {self.ct6.power}W phase {self.ct6.phase}\n"
         for key in self.ct_keys:
-            ret = ret + f"Energy {key} {self.history_data.get(key, 0)}Wh\n"
+            ret = ret + f"Energy {key} {self.history_data.get(key)}Wh\n"
 
         if not self._connection.app_email or not self._connection.app_password:
             ret += "No app credentials provided - the above information might not be totally accurate\n"
