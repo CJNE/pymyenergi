@@ -203,6 +203,8 @@ On success `status` is true and `content` holds the schedules.
 
 The newer backend of the myenergi app, a [tRPC](https://trpc.io) API. It uses the same token as the account API. Replies are wrapped in `{"result": {"data": ...}}`.
 
+The library reads app settings (export margin, Libbi charge target and charge from grid) at most every 5 minutes per device, however often it polls.
+
 | Request | Used for |
 | --- | --- |
 | `GET /device.userDeviceSettings.getSettings?input={"deviceSerialNo":"<serial>"}` | Read a device's settings (`app_settings()`); for the Zappi and Libbi they include `config.exportMargin` |

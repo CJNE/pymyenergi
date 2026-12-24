@@ -106,16 +106,67 @@ async def test_failed_read_leaves_it_unknown(device_class):
     assert device.export_margin is None
 
 
-async def test_failed_read_keeps_the_last_value(device_class):
+async def test_failed_read_keeps_the_last_value(device_class, clock):
     """A later failed read does not throw away the margin already known."""
     conn = FakeConnection()
     device = make_device(device_class, conn)
     await device.refresh_extra()
     conn.settings = MyenergiException("CONNECTION_ERROR")
+    clock[0] += 300
 
     await device.refresh_extra()
 
+    assert len(conn.calls) == 2
     assert device.export_margin == 150
+
+
+async def test_read_at_most_every_five_minutes(device_class, clock):
+    """Every poll calls refresh_extra, but the margin is only read every 5 minutes."""
+    conn = FakeConnection()
+    device = make_device(device_class, conn)
+    await device.refresh_extra()
+    conn.settings = {"config": {"exportMargin": 200}}
+
+    clock[0] += 299
+    await device.refresh_extra()
+    assert len(conn.calls) == 1
+    assert device.export_margin == 150
+
+    clock[0] += 1
+    await device.refresh_extra()
+    assert len(conn.calls) == 2
+    assert device.export_margin == 200
+
+
+async def test_failed_read_is_not_repeated_on_the_next_poll(device_class, clock):
+    """A broken app server is asked again after 5 minutes, not on every poll."""
+    conn = FakeConnection()
+    conn.settings = MyenergiException("CONNECTION_ERROR")
+    device = make_device(device_class, conn)
+
+    await device.refresh_extra()
+    await device.refresh_extra()
+
+    assert len(conn.calls) == 1
+
+
+async def test_failing_read_warns_once(device_class, clock, caplog):
+    """A broken app server is reported once, and again only after it recovered."""
+    conn = FakeConnection()
+    device = make_device(device_class, conn)
+    conn.settings = MyenergiException("CONNECTION_ERROR")
+    for _ in range(2):
+        await device.refresh_extra()
+        clock[0] += 300
+    assert caplog.text.count("Could not fetch the export margin") == 1
+
+    conn.settings = {"config": {"exportMargin": 150}}
+    await device.refresh_extra()
+    clock[0] += 300
+    conn.settings = MyenergiException("CONNECTION_ERROR")
+    await device.refresh_extra()
+
+    assert caplog.text.count("Could not fetch the export margin") == 2
 
 
 @pytest.mark.parametrize("settings", [[], 5, "x", {"config": []}, {"config": 5}])
