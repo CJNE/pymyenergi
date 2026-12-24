@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Hashable
 
 from pymyenergi.connection import Connection
 
@@ -48,9 +49,9 @@ ZSH_STATUS = {
     18: "EV vent",
     19: "Restarting",
     21: "Wrong cable",
-    22: "Charging error",
+    22: "Charging error (pilot signal)",
     23: "Lock fault",
-    24: "Charging error",
+    24: "Charging error (output)",
     25: "PE fault",
     26: "Communications error",
     27: "Self test failed",
@@ -74,6 +75,8 @@ ZSH_STATUS = {
     60: "Waiting for schedule",
     61: "Session stopped",
 }
+# `zsh` codes that mean something is wrong
+ZSH_FAULTS = {*range(21, 35), 50, 57, 58}
 # The app's text by `sta`, used for zsh 6 when a charge is allowed
 ZSH_6_STATUS = {
     1: "Waiting for surplus",
@@ -211,6 +214,28 @@ class Zappi(ExportMarginMixin, BaseDevice):
                 return "Locked"
             return self._name_of("sta", ZSH_6_STATUS) or "Waiting for EV"
         return self._name_of("zsh", ZSH_STATUS)
+
+    @property
+    def fault(self):
+        """Text of the current fault, None when there is no fault"""
+        zsh = self._data.get("zsh")
+        if not isinstance(zsh, Hashable) or zsh not in ZSH_FAULTS:
+            return None
+        return ZSH_STATUS[zsh]
+
+    @property
+    def plugged_in(self):
+        """Is a vehicle plugged in, None when the Zappi does not say (fault)"""
+        pst = self._data.get("pst")
+        if pst in (None, "F", "U"):
+            return None
+        return pst in ("B1", "B2", "C1", "C2")
+
+    @property
+    def is_charging(self):
+        """Is the vehicle charging, in any charge mode or boost"""
+        pst = self._data.get("pst")
+        return None if pst is None else pst == "C2"
 
     @property
     def plug_status(self):
@@ -359,6 +384,8 @@ class Zappi(ExportMarginMixin, BaseDevice):
     @property
     def smartregs_charge_delay(self):
         """Smart regs charge delay"""
+        if not isinstance(self.zsh, Hashable):
+            return "No Delay"
         return SMARTREGS_CHARGE_DELAY_STATES.get(self.zsh, "No Delay")
 
     @property
