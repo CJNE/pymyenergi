@@ -1,7 +1,6 @@
 import logging
 
 from pymyenergi.connection import Connection
-from pymyenergi.exceptions import MyenergiException
 
 from . import ZAPPI
 from .base_device import BaseDevice
@@ -466,15 +465,8 @@ class Zappi(ExportMarginMixin, BaseDevice):
         return ret
 
     async def _send_mode_command(self, values):
-        """Send a mode or boost command; raise if the hub refuses it."""
-        reply = await self._connection.get(
-            f"/cgi-zappi-mode-Z{self._serialno}-{values}"
-        )
-        status = reply.get("status", 0) if isinstance(reply, dict) else 0
-        _LOGGER.debug("Zappi mode command reply status: %s", status)
-        # A refusal is HTTP 200 with a status other than 0
-        if str(status) != "0":
-            raise MyenergiException(f"COMMAND_REFUSED_{status}")
+        """Send a mode or boost command"""
+        await self._send_command(f"/cgi-zappi-mode-Z{self._serialno}-{values}")
 
     async def stop_charge(self):
         """Stop charge"""
@@ -496,7 +488,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
 
     async def set_minimum_green_level(self, level):
         """Set minimum green level 0-100"""
-        await self._connection.get(f"/cgi-set-min-green-Z{self._serialno}-{level}")
+        await self._send_command(f"/cgi-set-min-green-Z{self._serialno}-{level}")
         # Set local data if successful
         self._data["mgl"] = level
         return True
@@ -508,7 +500,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
             raise ValueError(
                 f"Phase setting must be one of 1, 3 or auto, got {phase!r}"
             )
-        await self._connection.get(
+        await self._send_command(
             f"/cgi-zappi-phase-setting-Z{self._serialno}-{phasesetting_int}"
         )
         # Set local data if successful
@@ -524,9 +516,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
 
     async def set_priority(self, priority):
         """Set device priority"""
-        await self._connection.get(
-            f"/cgi-set-priority-Z{self._serialno}-{int(priority)}"
-        )
+        await self._send_command(f"/cgi-set-priority-Z{self._serialno}-{int(priority)}")
         self._data["pri"] = int(priority)
         return True
 
@@ -538,12 +528,12 @@ class Zappi(ExportMarginMixin, BaseDevice):
 
     async def unlock(self):
         """Unlock"""
-        await self._connection.get(f"/cgi-jlock-{self._serialno}-00000010")
+        await self._send_command(f"/cgi-jlock-{self._serialno}-00000010")
         return True
 
     async def cancel_smartregs_charge_delay(self):
         """Cancel smart regs charge delay"""
-        await self._connection.get(
+        await self._send_command(
             f"/cgi-cancel-smartregs-charge-delay-Z{self._serialno}"
         )
         return True

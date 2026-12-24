@@ -179,7 +179,7 @@ class Eddi(BaseDevice):
     async def set_operating_mode(self, mode: str):
         """Stopped or normal mode"""
         mode_int = EDDI_MODES.index(mode.capitalize())
-        await self._connection.get(f"/cgi-eddi-mode-E{self._serialno}-{mode_int}")
+        await self._send_command(f"/cgi-eddi-mode-E{self._serialno}-{mode_int}")
         if mode_int == MODE_STOPPED:
             self._data["sta"] = 6
         elif self._data.get("sta") == 6:
@@ -191,31 +191,29 @@ class Eddi(BaseDevice):
         """Start manual boost of target for time minutes"""
         target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
         if int(float(time)) < 1:
-            await self._connection.get(
+            await self._send_command(
                 f"/cgi-eddi-boost-E{self._serialno}-1-{target_int}-{time}"
             )
         else:
-            await self._connection.get(
+            await self._send_command(
                 f"/cgi-eddi-boost-E{self._serialno}-10-{target_int}-{time}"
             )
         return True
 
     async def set_priority(self, priority):
         """Set device priority"""
-        await self._connection.get(
-            f"/cgi-set-priority-E{self._serialno}-{int(priority)}"
-        )
+        await self._send_command(f"/cgi-set-priority-E{self._serialno}-{int(priority)}")
         self._data["pri"] = int(priority)
         return True
 
     async def set_heater_priority(self, target: str):
         """Start manual boost of target for time minutes"""
         target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
-        response = await self._connection.get(
+        response = await self._send_command(
             f"/cgi-set-heater-priority-E{self._serialno}"
         )
         cpm = response.get("cpm", 0)
-        await self._connection.get(
+        await self._send_command(
             f"/cgi-set-heater-priority-E{self._serialno}-{target_int}-{cpm}"
         )
         self._data["hpri"] = target_int

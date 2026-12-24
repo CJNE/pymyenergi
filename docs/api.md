@@ -46,7 +46,7 @@ Only names under `myenergi.net` are accepted, because that server receives the l
 
 ### Controlling
 
-A refused command is also HTTP 200, with a `status` other than 0 (for example `-12` for an unknown serial). The library raises an error for this on Zappi mode and boost commands.
+A refused command is also HTTP 200, with a `status` other than 0 (for example `-12` for an unknown serial). The library raises an error for this on every hub command (account API writes use a true or false `status` and are not checked). Only the Zappi mode reply has been recorded; other commands are assumed to answer the same way.
 
 | Endpoint | What it does |
 | --- | --- |
