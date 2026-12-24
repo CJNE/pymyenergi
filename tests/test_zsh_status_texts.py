@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from pymyenergi.zappi import ZSH_6_STATUS
+from pymyenergi.zappi import STA_APP_STATUS
 from pymyenergi.zappi import ZSH_STATUS
 from pymyenergi.zappi import Zappi
 
@@ -48,6 +48,6 @@ def test_without_zsh_the_app_status_comes_from_sta(sta, expected):
 
 def test_every_app_text_is_sentence_case_without_dots():
     """Each text starts with a capital and does not end in dots."""
-    for text in [*ZSH_STATUS.values(), *ZSH_6_STATUS.values()]:
+    for text in [*ZSH_STATUS.values(), *STA_APP_STATUS.values()]:
         assert text[0].isupper(), text
         assert not text.endswith("."), text
