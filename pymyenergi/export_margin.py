@@ -27,20 +27,20 @@ class AppRead:
         self._read_at = None
         self._has_failed = False
 
-    def due(self):
-        """Whether to read now; if so, the 5 minutes start again."""
+    async def run(self, read):
+        """Await `read()` if it is due. Returns False if it failed just now."""
         if not app_read_due(self._read_at):
-            return False
+            return True
         self._read_at = monotonic()
-        return True
-
-    def failed(self, error):
-        level = logging.DEBUG if self._has_failed else logging.WARNING
-        self._logger.log(level, f"Could not fetch the {self._what}: {error}")
-        self._has_failed = True
-
-    def succeeded(self):
+        try:
+            await read()
+        except MyenergiException as e:
+            level = logging.DEBUG if self._has_failed else logging.WARNING
+            self._logger.log(level, f"Could not fetch the {self._what}: {e}")
+            self._has_failed = True
+            return False
         self._has_failed = False
+        return True
 
 
 class ExportMarginMixin:
@@ -62,17 +62,13 @@ class ExportMarginMixin:
             return
         if self._export_margin_read is None:
             self._export_margin_read = AppRead("export margin", _LOGGER)
-        if not self._export_margin_read.due():
-            return
-        try:
-            settings = await self._connection.trpc_get(
-                "device.userDeviceSettings.getSettings",
-                {"deviceSerialNo": str(self._serialno)},
-            )
-        except MyenergiException as e:
-            self._export_margin_read.failed(e)
-            return
-        self._export_margin_read.succeeded()
+        await self._export_margin_read.run(self._read_export_margin)
+
+    async def _read_export_margin(self):
+        settings = await self._connection.trpc_get(
+            "device.userDeviceSettings.getSettings",
+            {"deviceSerialNo": str(self._serialno)},
+        )
         # A reply of the wrong type leaves the margin unknown
         if not isinstance(settings, dict):
             settings = {}

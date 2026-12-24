@@ -1,7 +1,6 @@
 import logging
 
 from pymyenergi.connection import Connection
-from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import unexpected_response
 
 from . import LIBBI
@@ -112,15 +111,9 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     async def refresh_extra(self):
         # only refresh this data if we have app credentials
         if self._connection.app_email and self._connection.app_password:
-            # Every poll calls this; see AppRead for how often the app is asked
-            if self._app_settings_read.due():
-                # A failing app login must not stop the hub data from being read
-                try:
-                    await self._refresh_app_settings()
-                except MyenergiException as e:
-                    self._app_settings_read.failed(e)
-                    return
-                self._app_settings_read.succeeded()
+            # A failing app login must not stop the hub data from being read
+            if not await self._app_settings_read.run(self._refresh_app_settings):
+                return
 
             await self._refresh_export_margin()
 
