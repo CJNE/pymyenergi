@@ -192,11 +192,11 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     @property
     def plugged_in(self):
-        """Is a vehicle plugged in, None when the Zappi does not say (fault)"""
-        pst = self._data.get("pst")
-        if pst in (None, "F", "U"):
+        """Is a vehicle plugged in, None on a fault or an unknown plug state"""
+        # "U" has an empty name, a code without a name gives None
+        if not self._name_of("pst", PLUG_STATES) or self._data["pst"] == "F":
             return None
-        return pst in ("B1", "B2", "C1", "C2")
+        return self._data["pst"] != "A"
 
     @property
     def is_charging(self):
