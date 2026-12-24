@@ -40,7 +40,7 @@ def test_app_status_is_none_for_a_missing_or_unknown_code(data):
     "lck,sta,expected",
     [
         # Locked now (bit 0) and charging not allowed (bit 4 off)
-        (0b00001, 1, "Locked"),
+        (0b00001, 1, "Zappi locked"),
         # Locked, but a charge is allowed: the app goes by sta
         (0b10001, 3, "Charging"),
         (0b10000, 1, "Waiting for surplus"),

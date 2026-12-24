@@ -11,7 +11,7 @@ from .export_margin import ExportMarginMixin
 _LOGGER = logging.getLogger(__name__)
 
 CHARGE_MODES = ["None", "Fast", "Eco", "Eco+", "Stopped"]
-STATES = ["Unkn0", "Paused", "Unkn2", "Charging", "Boosting", "Completed"]
+STA_STATUS = ["Unkn0", "Paused", "Unkn2", "Charging", "Boosting", "Completed"]
 PLUG_STATES = {
     "A": "EV Disconnected",
     "B1": "EV Connected",
@@ -26,7 +26,7 @@ PHASES_STATES = {
     "THREE_PHASE": "3",
     "AUTO": "auto",
 }
-SMARTREGS_CHARGE_DELAY_STATES = {
+ZSH_CHARGE_DELAY = {
     54: "Charge Start Delay",
     55: "Charge Finish Delay",
     56: "Smart Charge Delay",
@@ -41,7 +41,7 @@ ZSH_STATUS = {
     8: "Waiting for EV",
     9: "EV is preventing charging",
     10: "EV is full",
-    11: "Checking RCD",
+    11: "Check RCD",
     12: "Charging",
     13: "Importing",
     14: "Charge stopping",
@@ -66,7 +66,7 @@ ZSH_STATUS = {
     51: "EV preconditioning",
     52: "Phase switching in progress",
     53: "Charging stopped",
-    54: "Waiting for random delay",
+    54: "Waiting",
     55: "Finishing",
     56: "Smart charge delay",
     57: "Master lost",
@@ -77,14 +77,19 @@ ZSH_STATUS = {
 }
 # `zsh` codes that mean something is wrong
 ZSH_FAULTS = {*range(21, 35), 50, 57, 58}
-# The app's text by `sta`, used for zsh 6 when a charge is allowed
-ZSH_6_STATUS = {
+# The app's text by `sta`, used without zsh, and for zsh 6 when a charge is allowed
+STA_APP_STATUS = {
     1: "Waiting for surplus",
     2: "Waiting for surplus",
     3: "Charging",
     4: "Boosting",
     5: "EV is full",
 }
+# Names that earlier releases had, kept for callers
+STATES = STA_STATUS
+APP_STATES = ZSH_STATUS
+APP_STATES_BY_STA = STA_APP_STATUS
+SMARTREGS_CHARGE_DELAY_STATES = ZSH_CHARGE_DELAY
 PHASES_STRINGS = {
     "1": "SINGLE_PHASE",
     "3": "THREE_PHASE",
@@ -200,7 +205,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
     @property
     def status(self):
         """Current status, one of Paused, Charging or Completed"""
-        return self._name_of("sta", STATES, 1)
+        return self._name_of("sta", STA_STATUS, 1)
 
     @property
     def app_status(self):
@@ -211,8 +216,10 @@ class Zappi(ExportMarginMixin, BaseDevice):
         zsh = self._data.get("zsh")
         if zsh == 6:
             if self.locked and not self.charge_session_allowed:
-                return "Locked"
-            return self._name_of("sta", ZSH_6_STATUS) or "Waiting for EV"
+                return "Zappi locked"
+            return self._name_of("sta", STA_APP_STATUS) or "Waiting for EV"
+        if zsh is None:
+            return self._name_of("sta", STA_APP_STATUS)
         return self._name_of("zsh", ZSH_STATUS)
 
     @property
@@ -396,7 +403,7 @@ class Zappi(ExportMarginMixin, BaseDevice):
         """Smart regs charge delay"""
         if not isinstance(self.zsh, Hashable):
             return "No Delay"
-        return SMARTREGS_CHARGE_DELAY_STATES.get(self.zsh, "No Delay")
+        return ZSH_CHARGE_DELAY.get(self.zsh, "No Delay")
 
     @property
     def being_tampered_with(self):
