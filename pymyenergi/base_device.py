@@ -95,7 +95,7 @@ class BaseDevice(ABC):
         else:
             name = names.get(value) if isinstance(value, Hashable) else None
         # "Unkn0" and "Unkn2" in the status lists are placeholders, not names
-        if value is not None and (name is None or name.startswith("Unkn")):
+        if value not in (None, "") and (name is None or name.startswith("Unkn")):
             self._warn_unknown_value(key, value)
         return name
 
