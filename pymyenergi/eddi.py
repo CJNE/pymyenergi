@@ -189,16 +189,13 @@ class Eddi(BaseDevice):
         return True
 
     async def manual_boost(self, target: str, time: int):
-        """Start manual boost of target for time minutes"""
+        """Start manual boost of target for time minutes, less than 1 cancels"""
         target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
-        if int(float(time)) < 1:
-            await self._send_command(
-                f"/cgi-eddi-boost-E{self._serialno}-1-{target_int}-{time}"
-            )
-        else:
-            await self._send_command(
-                f"/cgi-eddi-boost-E{self._serialno}-10-{target_int}-{time}"
-            )
+        minutes = int(float(time))
+        action = 10 if minutes >= 1 else 1
+        await self._send_command(
+            f"/cgi-eddi-boost-E{self._serialno}-{action}-{target_int}-{minutes}"
+        )
         return True
 
     async def set_priority(self, priority):
