@@ -7,6 +7,7 @@ from datetime import datetime
 from datetime import timedelta
 
 from pymyenergi.connection import Connection
+from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import unexpected_response
 
 from . import HOUR
@@ -100,7 +101,7 @@ class BaseDevice(ABC):
         return name
 
     def _warn_unknown_value(self, key, value):
-        """Warn about a value once, not on every poll."""
+        """Warn when a value appears, not on every poll while it stays."""
         seen = (key, repr(value))
         if seen in self._warned_values:
             return
@@ -131,6 +132,16 @@ class BaseDevice(ABC):
             self._data.get(f"ectp{ct_number}", 0),
             self._data.get(f"ect{ct_number}p", None),
         )
+
+    async def _send_command(self, url):
+        """Send a command to the hub; raise if it refuses. Returns the reply."""
+        reply = await self._connection.get(url)
+        status = reply.get("status", 0) if isinstance(reply, dict) else 0
+        _LOGGER.debug("Command reply status: %s", status)
+        # A refusal is HTTP 200 with a status other than 0
+        if str(status) != "0":
+            raise MyenergiException(f"COMMAND_REFUSED_{status}")
+        return reply
 
     async def fetch_data(self):
         """Fetch data from myenergi"""
@@ -320,6 +331,12 @@ class BaseDevice(ABC):
     def data(self, value):
         """Set all device data"""
         self._data = value
+        # Forget warned values that are gone, to warn again when they come back
+        self._warned_values = {
+            (key, seen)
+            for key, seen in self._warned_values
+            if repr(value.get(key)) == seen
+        }
         self.is_vhub_enabled = value.get("isVHubEnabled", False)
         self.refresh_ct_groups()
 

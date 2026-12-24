@@ -74,6 +74,15 @@ def test_a_new_unknown_value_is_warned_again(caplog):
     assert len(warnings(caplog)) == 2
 
 
+def test_an_unknown_value_that_comes_back_is_warned_again(caplog):
+    """Each time the value appears is news, but not every poll while it stays."""
+    zappi = Zappi(None, 1, {"zsh": 6, "sta": 99})
+    for sta in (99, 99, 3, 99, 99):
+        zappi.data = {"zsh": 6, "sta": sta}
+        zappi.status, zappi.app_status  # noqa: B018
+    assert len(warnings(caplog)) == 2
+
+
 EMPTY_KEYS = ["sta", "zmo", "zsh", "pst", "phaseSetting", "lmo"]
 
 
