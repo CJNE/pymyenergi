@@ -90,6 +90,8 @@ def scaled(value, divisor):
 class BaseDevice(ABC):
     """Base class for myenergi devices"""
 
+    _ct_count = 3
+
     def __init__(self, connection: Connection, serialno, data=None) -> None:
         self._connection = connection
         self._serialno = serialno
@@ -331,6 +333,22 @@ class BaseDevice(ABC):
         return self._create_ct(2)
 
     @property
+    def ct3(self):
+        """Current transformer 3"""
+        return self._create_ct(3)
+
+    @property
+    def ct_keys(self):
+        """Return CT key names that are not none"""
+        keys = {}
+        for i in range(self._ct_count):
+            ct = getattr(self, f"ct{i + 1}")
+            if ct.name_as_key == "ct_none":
+                continue
+            keys[ct.name_as_key] = keys.get(ct.name_as_key, 0) + 1
+        return keys
+
+    @property
     def data(self):
         """All device data"""
         return self._data
@@ -376,3 +394,69 @@ class BaseDevice(ABC):
 
     def __repr__(self):
         return f"{self.kind}-{self._serialno}"
+
+
+class SixClampsMixin:
+    """CT4 to CT6, for the Zappi and Libbi."""
+
+    _ct_count = 6
+
+    @property
+    def ct4(self):
+        """Current transformer 4"""
+        return self._create_ct(4)
+
+    @property
+    def ct5(self):
+        """Current transformer 5"""
+        return self._create_ct(5)
+
+    @property
+    def ct6(self):
+        """Current transformer 6"""
+        return self._create_ct(6)
+
+
+class MeteredDeviceMixin:
+    """Readings, energy history and priority of the Zappi, Eddi and Libbi.
+
+    The Harvi only has clamps, so it does not use this.
+    """
+
+    @property
+    def supply_frequency(self):
+        """Supply frequency in Hz"""
+        return self._data.get("frq")
+
+    @property
+    def supply_voltage(self):
+        """Supply voltage in V"""
+        return scaled(self._data.get("vol"), 10)
+
+    @property
+    def power_grid(self):
+        """Grid power in W"""
+        return self._data.get("grd")
+
+    @property
+    def power_generated(self):
+        """Generated power in W"""
+        return self._data.get("gen")
+
+    @property
+    def energy_total(self):
+        """Device total energy from history data"""
+        return self.history_data.get("device_total")
+
+    @property
+    def energy_green(self):
+        """Device green energy from history data"""
+        return self.history_data.get("device_green")
+
+    async def set_priority(self, priority):
+        """Set device priority"""
+        await self._send_command(
+            f"/cgi-set-priority-{self.prefix}{self._serialno}-{int(priority)}"
+        )
+        self._data["pri"] = int(priority)
+        return True

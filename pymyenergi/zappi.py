@@ -5,7 +5,8 @@ from pymyenergi.connection import Connection
 
 from . import ZAPPI
 from .base_device import BaseDevice
-from .base_device import scaled
+from .base_device import MeteredDeviceMixin
+from .base_device import SixClampsMixin
 from .export_margin import ExportMarginMixin
 
 _LOGGER = logging.getLogger(__name__)
@@ -102,7 +103,7 @@ PHASE_SETTING = {
 }
 
 
-class Zappi(ExportMarginMixin, BaseDevice):
+class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     """Zappi Client for myenergi API."""
 
     def __init__(self, connection: Connection, serialno, data=None) -> None:
@@ -137,17 +138,6 @@ class Zappi(ExportMarginMixin, BaseDevice):
         return "Z"
 
     @property
-    def ct_keys(self):
-        """Return CT key names that are not none"""
-        keys = {}
-        for i in range(6):
-            ct = getattr(self, f"ct{i + 1}")
-            if ct.name_as_key == "ct_none":
-                continue
-            keys[ct.name_as_key] = keys.get(ct.name_as_key, 0) + 1
-        return keys
-
-    @property
     def charge_mode(self):
         """Charge mode, one of Fast, Eco, Eco+ and Stopped"""
         return self._name_of("zmo", CHARGE_MODES, 0)
@@ -161,46 +151,6 @@ class Zappi(ExportMarginMixin, BaseDevice):
     def is_dst(self):
         """Is DST in use"""
         return self._data.get("dst") == 1
-
-    @property
-    def ct3(self):
-        """Current transformer 3"""
-        return self._create_ct(3)
-
-    @property
-    def ct4(self):
-        """Current transformer 4"""
-        return self._create_ct(4)
-
-    @property
-    def ct5(self):
-        """Current transformer 5"""
-        return self._create_ct(5)
-
-    @property
-    def ct6(self):
-        """Current transformer 6"""
-        return self._create_ct(6)
-
-    @property
-    def supply_frequency(self):
-        """Supply frequency in Hz"""
-        return self._data.get("frq")
-
-    @property
-    def supply_voltage(self):
-        """Supply voltage in V"""
-        return scaled(self._data.get("vol"), 10)
-
-    @property
-    def power_grid(self):
-        """Grid power in W"""
-        return self._data.get("grd")
-
-    @property
-    def power_generated(self):
-        """Generated power in W"""
-        return self._data.get("gen")
 
     @property
     def status(self):
@@ -318,16 +268,6 @@ class Zappi(ExportMarginMixin, BaseDevice):
     def energy_boost(self):
         """Device boosted energy from history data"""
         return self.history_data.get("device_boosted")
-
-    @property
-    def energy_green(self):
-        """Device green energy from history data"""
-        return self.history_data.get("device_green")
-
-    @property
-    def energy_total(self):
-        """Device total energy from history data"""
-        return self.history_data.get("device_total")
 
     # @property
     # def boost_start_hour(self):
@@ -525,12 +465,6 @@ class Zappi(ExportMarginMixin, BaseDevice):
         if self.charge_mode not in ["Eco", "Eco+"]:
             return False
         await self._send_mode_command(f"0-10-{int(amount)}-0000")
-        return True
-
-    async def set_priority(self, priority):
-        """Set device priority"""
-        await self._send_command(f"/cgi-set-priority-Z{self._serialno}-{int(priority)}")
-        self._data["pri"] = int(priority)
         return True
 
     async def start_smart_boost(self, amount, complete_by):
