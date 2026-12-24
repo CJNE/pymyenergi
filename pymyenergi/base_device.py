@@ -101,7 +101,7 @@ class BaseDevice(ABC):
         return name
 
     def _warn_unknown_value(self, key, value):
-        """Warn about a value once, not on every poll."""
+        """Warn when a value appears, not on every poll while it stays."""
         seen = (key, repr(value))
         if seen in self._warned_values:
             return
@@ -331,6 +331,12 @@ class BaseDevice(ABC):
     def data(self, value):
         """Set all device data"""
         self._data = value
+        # Forget warned values that are gone, to warn again when they come back
+        self._warned_values = {
+            (key, seen)
+            for key, seen in self._warned_values
+            if repr(value.get(key)) == seen
+        }
         self.is_vhub_enabled = value.get("isVHubEnabled", False)
         self.refresh_ct_groups()
 
