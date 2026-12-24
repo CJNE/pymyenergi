@@ -3,6 +3,8 @@ from datetime import UTC
 from datetime import datetime
 
 from pymyenergi.connection import Connection
+from pymyenergi.exceptions import mask_serial
+from pymyenergi.exceptions import register_serials
 from pymyenergi.exceptions import unexpected_response
 
 from . import CT_BATTERY
@@ -205,6 +207,15 @@ class MyenergiClient:
         data = await self.fetch_data()
         self._data = data["devices"]
         self._keys = data["keys"]
+        # All at once, so they are numbered as in ha-myenergi diagnostics
+        register_serials(
+            device["sno"]
+            for grp in self._data
+            for key, devices in grp.items()
+            if key in DEVICE_TYPES
+            for device in devices
+            if "sno" in device
+        )
         seen = set()
         for grp in self._data:
             keys = list(grp.keys())
@@ -234,12 +245,13 @@ class MyenergiClient:
                         f"{existing_device.kind}-{existing_device.serial_number}",
                     )
                     _LOGGER.debug(
-                        f"Adding {existing_device.kind} {existing_device.name}"
+                        f"Adding {existing_device.kind} {mask_serial(serial)} "
+                        f"(fwv {existing_device.firmware_version})"
                     )
                     self.devices[serial] = existing_device
                 else:
                     _LOGGER.debug(
-                        f"Updating {existing_device.kind} {existing_device.name}"
+                        f"Updating {existing_device.kind} {mask_serial(serial)}"
                     )
                     existing_device.data = device_data
 
@@ -256,12 +268,12 @@ class MyenergiClient:
             if serial in seen:
                 if device.missing_since is not None:
                     _LOGGER.info(
-                        f"{device.kind} {serial} is back in the myenergi reply"
+                        f"{device.kind} {mask_serial(serial)} is back in the myenergi reply"
                     )
                     device.missing_since = None
             elif device.missing_since is None:
                 _LOGGER.info(
-                    f"{device.kind} {serial} is missing from the myenergi reply"
+                    f"{device.kind} {mask_serial(serial)} is missing from the myenergi reply"
                 )
                 device.missing_since = datetime.now(UTC)
 
