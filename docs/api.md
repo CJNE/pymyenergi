@@ -164,7 +164,7 @@ A refused command is HTTP 200 too, with a `status` other than 0:
 { "status": "-12", "statustext": "" }
 ```
 
-The library then raises `MyenergiException` with the message `COMMAND_REFUSED_<status>`. Only replies to the Zappi mode command have been recorded. The other commands are assumed to answer the same way.
+The library then raises `MyenergiException` with the message `COMMAND_REFUSED_<status>`. Our best assumption is that every command answers like this, but only replies to the Zappi mode command have been recorded. If you have an Eddi or Libbi, please [help confirm](#help-confirm-the-commands) it.
 
 Whether the device carried it out shows later in the status field [`cmt`](api-fields.md#command-result-cmt). The library does not check that field.
 
@@ -210,8 +210,18 @@ The library does not use these, and this project never tried them.
 | `/cgi-jhour-<id>-<year>-<month>-<day>-<hour>` | Read the energy of one hour |
 | `/cgi-boost-time-<id>-<slot>-<start>-<duration>-<days>` | Set a boost timer. Start and duration are in minutes, days as in `bdd` |
 | `/cgi-jlock-<serial>-01000000` | Allow charging on a locked Zappi |
-| `/cgi-batt-discharge-<id>-<state>` | Let a Zappi or Eddi use Libbi battery power. The values of `<state>` are not confirmed |
+| `/cgi-batt-discharge-<id>-<state>` | Let a Zappi or Eddi use Libbi battery power. Not [confirmed](#help-confirm-the-commands) |
 | `/cgi-set-app-key-<key>=<value>` | Store a name |
+
+#### Help confirm the commands
+
+These are our best assumptions. Please check one only if you would use the command anyway, and [open an issue](https://github.com/CJNE/pymyenergi/issues/new/choose) with what you saw. Leave out serial numbers.
+
+| Command | Our assumption | What to check |
+| --- | --- | --- |
+| Eddi and Libbi commands | They answer with `status`, like the Zappi | The line `Command reply status` with `myenergi --debug` |
+| `/cgi-batt-discharge-<id>-<state>` | `<state>` is `true` or `false` ? | The value of `batteryDischargeEnabled` before and after |
+| `/cgi-zappi-mode-...` on a Zappi 3 | Accepted, but ignored | Whether the mode in the app changes |
 
 The app also has commands to register a hub and install firmware. They are not listed, because they can break an installation.
 

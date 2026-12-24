@@ -3,7 +3,7 @@
 What the fields and codes in the replies of the [hub API](api.md#hub-api) mean.
 
 - A field can be missing from any reply. Some are left out when their value is 0.
-- `?` marks a best guess.
+- `?` marks our best assumption. If you can check one on your own device, please [help confirm it](#help-confirm).
 - The Library column names the property that holds the value. The `data` property of a device holds the full reply, including fields without a property.
 
 **On this page**
@@ -12,6 +12,7 @@ What the fields and codes in the replies of the [hub API](api.md#hub-api) mean.
 - [Energy history fields](#energy-history-fields)
 - [Boost timer fields](#boost-timer-fields)
 - [Codes](#codes): [status](#status-sta), [detailed Zappi status](#detailed-zappi-status-zsh), [Libbi status](#libbi-status-sta), [charge mode](#charge-mode-zmo), [plug](#plug-status-pst), [lock](#lock-settings-lck), [command result](#command-result-cmt), [product](#product-codes-productcode)
+- [Help confirm](#help-confirm)
 
 ## Device status fields
 
@@ -27,7 +28,7 @@ A Harvi sends only these:
 | `fwv` | | Firmware version | `firmware_version` |
 | `productCode` | | [Product code](#product-codes-productcode) | |
 | `deviceClass` | | Kind, such as `ZAPPI` | |
-| `dat`, `tim` | | Date (`DD-MM-YYYY`) and time of the last report, probably in UTC | `date`, `time` |
+| `dat`, `tim` | | Date (`DD-MM-YYYY`) and time of the last report, in UTC ? | `date`, `time` |
 | `ectt1` to `ectt6` | | Name of each CT clamp, such as `Grid`, `Generation`, `Internal Load`, or `None` | `ct1.name` |
 | `ectp1` to `ectp6` | W | Power of each CT clamp | `ct1.power` |
 | `ect1p` to `ect6p` | | Phase of each CT clamp | `ct1.phase` |
@@ -64,14 +65,14 @@ The Zappi, Eddi and Libbi also send:
 | `phaseSetting` | | `SINGLE_PHASE`, `THREE_PHASE` or `AUTO` | `num_phases`: `1`, `3` or `auto` |
 | `pwm` | 0.01 % | Charge signal to the vehicle | `pwm`, in % |
 | `bsm`, `bss`, `bst` | | 1 while a manual, smart or timed boost is active | `active_boost` |
-| `tbk` | kWh | Boost amount. It may be the amount that remains, or the amount that was set ? | `boost_amount` |
+| `tbk` | kWh | Amount of the running boost, as it was set. Usually left out without a boost ? | `boost_amount` |
 | `sbk` | kWh | Smart boost amount. Stays stored after the boost ends | `smart_boost_amount` |
 | `sbh`, `sbm` | | Hour and minute the smart boost must be ready. Stays stored after the boost ends | `smart_boost_start_hour`, `smart_boost_start_minute` |
 | `batteryDischargeEnabled` | | The Zappi may use Libbi battery power | |
 | `beingTamperedWith` | | The front cover is removed | `being_tampered_with` |
 | `wifiLink`, `ethernetLink` | | Connected by Wi-Fi or cable | |
 | `ocppEnabled` | | Control by another party over OCPP is on | |
-| `zs`, `zsl`, `rac`, `rrac`, `rdc` | | Unknown. The app does not read them | Same names |
+| `zs`, `zsl`, `rac`, `rrac`, `rdc` | | Unknown, no assumption. The app does not read them | Same names |
 
 ### Eddi
 
@@ -157,100 +158,103 @@ For a Libbi, see [Libbi status](#libbi-status-sta). For a Zappi, `zsh` says more
 
 ### Detailed Zappi status (`zsh`)
 
-The app builds its Zappi status from this code, on firmware 3.112 and newer. The library uses it for `app_status`.
+The app builds its Zappi status from this code, on firmware 3.112 and newer. The library does the same in `app_status`, with the text in the second column. Without `zsh`, both use [`sta`](#status-sta).
 
-| Code | Meaning |
-| --- | --- |
-| 1, 2 | Vehicle not connected |
-| 4 | Waiting for surplus |
-| 5 | Surplus available |
-| 6 | Locked, if `lck` says so and the session is not allowed. Otherwise the app uses `sta` |
-| 7 | Waiting for temperature |
-| 8 | Waiting for the vehicle |
-| 9 | The vehicle prevents charging |
-| 10 | The vehicle is full |
-| 11 | Checking the RCD |
-| 12 | Charging |
-| 13 | Importing |
-| 14 | Stopping |
-| 17 | Waiting for a limit |
-| 18 | The vehicle asks for ventilation |
-| 19 | Restarting |
-| 51 | Preconditioning the vehicle |
-| 52 | Switching phases |
-| 53 | Charging stopped |
-| 54 | Smart charging regulations: random delay before the start |
-| 55 | Smart charging regulations: random delay before the finish |
-| 56 | Smart charging regulations: smart charge delay |
-| 59 | Not operative |
-| 60 | Waiting for the schedule |
-| 61 | Session stopped |
+| Code | `app_status` | Meaning |
+| --- | --- | --- |
+| 1, 2 | `EV disconnected` | Vehicle not connected |
+| 4 | `Waiting for surplus` | Waiting for surplus |
+| 5 | `Surplus available` | Surplus available |
+| 6 | `Zappi locked`, or by `sta` | Locked, when [`lck`](#lock-settings-lck) holds 1 but not 16. Otherwise a text by `sta`: 1 and 2 `Waiting for surplus`, 3 `Charging`, 4 `Boosting`, 5 `EV is full`, anything else `Waiting for EV` |
+| 7 | `Waiting for temperature` | Waiting for temperature |
+| 8 | `Waiting for EV` | Waiting for the vehicle |
+| 9 | `EV is preventing charging` | The vehicle prevents charging |
+| 10 | `EV is full` | The vehicle is full |
+| 11 | `Check RCD` | Checking the RCD |
+| 12 | `Charging` | Charging |
+| 13 | `Importing` | Importing |
+| 14 | `Charge stopping` | Stopping |
+| 17 | `Waiting for limit` | Waiting for a limit |
+| 18 | `EV vent` | The vehicle asks for ventilation |
+| 19 | `Restarting` | Restarting |
+| 51 | `EV preconditioning` | Preconditioning the vehicle |
+| 52 | `Phase switching in progress` | Switching phases |
+| 53 | `Charging stopped` | Charging stopped |
+| 54 | `Waiting` | Smart charging regulations: random delay before the start |
+| 55 | `Finishing` | Smart charging regulations: random delay before the finish |
+| 56 | `Smart charge delay` | Smart charging regulations: smart charge delay |
+| 59 | `Not operative` | Not operative |
+| 60 | `Waiting for schedule` | Waiting for the schedule |
+| 61 | `Session stopped` | Session stopped |
 
-Codes 0 and 3 have no text in the app.
+Codes 0 and 3 have no text in the app. Best assumption: 3 is the short moment after plugging in ?
 
 These codes are faults. The library also returns them in `fault`:
 
-| Code | Meaning |
-| --- | --- |
-| 21 | Wrong cable |
-| 22 | Bad pilot signal |
-| 23 | Lock fault |
-| 24 | Output fault |
-| 25 | Protective earth (PE) fault |
-| 26 | Communications error |
-| 27 | Self test failed |
-| 28 | Contactor fault |
-| 29 | RCD tripped |
-| 30 | Overload |
-| 31 | Voltage out of range |
-| 32 | Voltage mismatch |
-| 33 | Wrong phase rotation |
-| 34 | Wrong hardware |
-| 50 | Charging blocked |
-| 57 | Connection to the master device lost |
-| 58 | Grid CT clamp lost |
+| Code | `app_status` | Meaning |
+| --- | --- | --- |
+| 21 | `Wrong cable` | Wrong cable |
+| 22 | `Charging error (pilot signal)` | Bad pilot signal |
+| 23 | `Lock fault` | Lock fault |
+| 24 | `Charging error (output)` | Output fault |
+| 25 | `PE fault` | Protective earth (PE) fault |
+| 26 | `Communications error` | Communications error |
+| 27 | `Self test failed` | Self test failed |
+| 28 | `Contactor fault` | Contactor fault |
+| 29 | `RCD tripped` | RCD tripped |
+| 30 | `Overload` | Overload |
+| 31 | `Voltage fault` | Voltage out of range |
+| 32 | `Voltage error` | Voltage mismatch |
+| 33 | `Wrong phase rotation` | Wrong phase rotation |
+| 34 | `Wrong hardware detected` | Wrong hardware |
+| 50 | `Charging blocked` | Charging blocked |
+| 57 | `Master lost` | Connection to the master device lost |
+| 58 | `Grid CT lost` | Grid CT clamp lost |
 
 ### Libbi status (`sta`)
 
-The library and the app name some codes differently, such as 51, 53 and 55. No Libbi was available to check which is right. An empty cell means that it has no name for the code.
+The meaning is our best assumption. It follows the myenergi app where the app has a text, because myenergi maintains that. Codes 0, 1, 2 and 4 follow the library.
 
-| Code | Library | App |
+| Code | Meaning | Library |
 | --- | --- | --- |
-| 0 | Off | |
-| 1 | On | |
-| 2 | Battery Full | |
-| 4 | Idle | |
+| 0 | Off ? | Off |
+| 1 | On ? | On |
+| 2 | Battery full ? | Battery Full |
+| 4 | Idle ? | Idle |
 | 5 | Charging | Charging |
 | 6 | Discharging | Discharging |
-| 7 | Duration Charging | Scheduled charge, by duration |
-| 8 | Duration Drain | Scheduled discharge, by duration |
-| 9 | | Scheduled charge, by energy |
-| 10 | | Scheduled discharge, by energy |
+| 7 | Scheduled charge, by duration | Duration Charging |
+| 8 | Scheduled discharge, by duration | Duration Drain |
+| 9 | Scheduled charge, by energy | `None` |
+| 10 | Scheduled discharge, by energy | `None` |
 | 11 | Stopped | Stopped |
-| 12 | Target Charge | Scheduled charge, by state of charge |
-| 13 | | Scheduled discharge, by state of charge |
-| 51 | Boosting | Charging at the grid limit |
-| 52 | | Discharging at the grid limit |
-| 53 | Boosting | Charging at the device limit |
-| 54 | | Discharging at the device limit |
-| 55 | Boosting | Charging at the group limit |
-| 56 | | Discharging at the group limit |
-| 57 | | Connection to the Harvi lost |
-| 102 | Battery Full | Full |
+| 12 | Scheduled charge, by state of charge ? | Target Charge |
+| 13 | Scheduled discharge, by state of charge | `None` |
+| 51 | Charging at the grid limit ? | Boosting |
+| 52 | Discharging at the grid limit | `None` |
+| 53 | Charging at the device limit ? | Boosting |
+| 54 | Discharging at the device limit | `None` |
+| 55 | Charging at the group limit ? | Boosting |
+| 56 | Discharging at the group limit | `None` |
+| 57 | Connection to the Harvi lost | `None` |
+| 102 | Full | Battery Full |
 | 104 | Full | Full |
-| 106 | Grid CT Lost | Grid CT clamp lost |
-| 107 | Local Comms Lost | Connection to the master device lost |
-| 108 | | Export limited |
-| 156 | Battery Lost | Battery lost |
-| 183 | Inv Comms Lost | Connection to the inverter lost |
-| 233 | SoC Recovery | State of charge recovery |
-| 234 | Calibration Charge | Calibration charge |
+| 106 | Grid CT clamp lost | Grid CT Lost |
+| 107 | Connection to the master device lost ? | Local Comms Lost |
+| 108 | Export limited | `None` |
+| 156 | Battery lost | Battery Lost |
+| 183 | Connection to the inverter lost | Inv Comms Lost |
+| 233 | State of charge recovery | SoC Recovery |
+| 234 | Calibration charge | Calibration Charge |
 | 251 | Upgrading DSP | Upgrading DSP |
 | 252 | Upgrading ARM | Upgrading ARM |
-| 253 | BMS Upgrading | Upgrading BMS |
-| 255 | | Unknown inverter status |
+| 253 | Upgrading BMS | BMS Upgrading |
+| 255 | Unknown inverter status | `None` |
 
-These codes come from the user manual. The names are the library's:
+> [!TIP]
+> Do you have a Libbi? Please help to confirm codes 51, 53 and 55. The library calls them "Boosting", but the app reads them as charging at a limit. See [Help confirm](#help-confirm).
+
+These fault codes come from the user manual, and the names are the library's:
 
 | Code | Library |
 | --- | --- |
@@ -323,7 +327,7 @@ These codes come from the user manual. The names are the library's:
 | `C1` | Vehicle ready to charge |
 | `C2` | Charging |
 | `F` | Fault |
-| `U` | Unknown ? |
+| `U` | The Zappi does not know ? |
 
 ### Lock settings (`lck`)
 
@@ -361,3 +365,31 @@ Also the first part of `fwv`, before the `S`: `3560S5.418` is a Zappi 2.
 | `3401`, `3402` | Hub |
 | `3702` | Libbi |
 | `5500` | Zappi 3 |
+
+## Help confirm
+
+These are our best assumptions. Nobody has confirmed them on a real device yet. If you have the device, please check one and [open an issue](https://github.com/CJNE/pymyenergi/issues/new/choose) with what you saw, also when we are right.
+
+1. Look at the myenergi app at the moment described below.
+2. At the same moment, run `myenergi --json libbi show`, or `zappi` or `eddi`.
+3. Send the app's text and the value of the field. Leave out serial numbers.
+
+| Device | Field | Our assumption | Based on | What to check |
+| --- | --- | --- | --- | --- |
+| Libbi | `sta` 51, 53, 55 | Charging, held back by the limit of the grid, the device or the group. Not a boost | App | The app's text while `sta` has this value |
+| Libbi | `sta` 12 | Scheduled charge up to a state of charge | App | The app's text, and whether a schedule is running |
+| Libbi | `sta` 107 | Connection to the master device lost | App | The app's text |
+| Libbi | `sta` 0, 1, 2, 4 | Off, on, battery full, idle | Library | What the Libbi is doing |
+| Libbi | `batteryDischargingBoost` | The battery supplies a boost | Name | The value during a Zappi or Eddi boost |
+| Zappi | `tbk` | The amount the boost was set to, so `tbk` minus `che` remains | Recordings, community | The value halfway through a boost of a known amount |
+| Zappi | `zsh` 3 | The short moment after plugging in | App | The value right after plugging in |
+| Zappi | `pst` `U` | The Zappi does not know the plug status | Name | When it appears |
+| Zappi, Eddi | `pha` | Phase that L1 is connected to | Community | Compare with the installation |
+| Eddi | `r1a`, `r2a` | Relay 1 and 2 are active | Name | The values with a relay on and off |
+| Eddi | `rbc` | A relay board is connected | App | The value with and without the board |
+| Eddi | `pt1`, `pt2` | Probe temperatures, when `tp1` and `tp2` are missing | App | Compare with the app |
+| Eddi | `tc1`, `tc2` | Temperatures of a Warmstone heater | App | Compare with the app |
+| All | `dat`, `tim` | UTC, also in summer | Recordings | Compare with the clock in summer |
+| All | `gen` in the history | Energy the generator itself uses | Community | The value at night, with solar panels |
+
+Some commands also need a check, see [Commands](api.md#commands).

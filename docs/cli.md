@@ -121,7 +121,7 @@ This example is cheap from 02:00 to 05:00 on weekdays, and from 00:00 to 07:00 a
 | `priority` | number | Set the device priority |
 | `cancel-delay` | | Cancel the smart charging regulations delay |
 | `exportmargin` | W, 0 to 10000 in steps of 50 | Set the export margin (app login) |
-| `unlock` | | Not working yet: accepted, but sends nothing |
+| `unlock` | | Allow the current charge session on a locked Zappi |
 
 ```bash
 myenergi zappi mode eco+
@@ -156,7 +156,7 @@ myenergi eddi heaterpriority heater2
 
 | Action | Arguments | What it does |
 | --- | --- | --- |
-| `show` | | Print all settings and readings. Leave out `-s` to include the app login values |
+| `show` | | Print all settings and readings, with the app login values if you are logged in |
 | `energy` | | Print the energy used today in kWh |
 | `mode` | `normal`, `stopped` or `export` | Set the operating mode |
 | `priority` | number | Set the device priority |
@@ -174,16 +174,17 @@ myenergi libbi exportmargin 100
 ## Good to know
 
 - "Today" starts at midnight UTC, not local time.
-- `show` prints 0 on its `Energy` lines. Use `energy` for real values.
+- `show` prints `None` on its `Energy` lines. Use `energy` for real values.
 - `energy` prints kWh, but `--json energy` prints the raw rows in joules. See [Backend APIs](api.md#energy-history).
-- Some refused actions print a "Could not..." or "Failed..." message but still exit with code 0. In scripts, check the output too.
+- An action that fails exits with code 1, so scripts can check for it.
+- An action that succeeds was accepted by myenergi. Run `show` to see whether the device did it.
 
 ## Troubleshooting
 
 | Message | What to do |
 | --- | --- |
 | `Wrong username or password` | Check the hub serial number and API key. The API key is not your app password |
-| `NotAuthorizedException` or `UserNotFoundException` | The app email or password is wrong. Correct it, or add `--skip-oauth` |
+| `APP_LOGIN_REFUSED` | The app email or password is wrong, or the app login needs attention. Correct it, or add `--skip-oauth` |
 | `an app login is needed` | Add `app_email` and `app_password` |
-| `IndexError: list index out of range` | `boost` or `smart-boost` is missing an argument |
+| `COMMAND_REFUSED_...` | The hub refused the action. Check the serial number after `-s` |
 | `TimeoutException`, `CONNECTION_ERROR`, `DIRECTOR_UNREACHABLE` | Check your internet connection and whether the myenergi app works, then try again |

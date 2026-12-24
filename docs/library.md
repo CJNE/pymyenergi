@@ -67,7 +67,7 @@ print(client.power_grid, client.energy_imported)
 | `get_devices_sync(kind="all")` | Return the devices of the last refresh |
 | `get_power_totals()` | Return all site totals as a dictionary |
 
-A device that is missing from a reply is kept, with its last values, and updated again when it returns. This is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
+A device that is missing from a reply is kept, with its last values, and updated again when it returns. `missing_since` tells since when. This is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
 
 `client.hub` is the [Hub](#hub), which holds the tariff. `refresh()` does not read it.
 
@@ -101,6 +101,8 @@ await zappi.refresh()
 | `data` | The raw API reply |
 | `ct1`, `ct2`, `ct3` | CT clamps, each with `name`, `power` (W) and `phase`. Zappi and Libbi also have `ct4` to `ct6` |
 | `ct_groups` | Power added up per CT name |
+| `missing_since` | UTC time since when the hub's replies leave the device out, `None` when it is there |
+| `is_vhub_enabled` | The device has a built-in hub that is in use |
 | `refresh()` | Read this device again |
 | `refresh_history_data(from_date, how_long, resolution)` | Store energy in `history_data` |
 | `energy_today()` | Return today's energy in kWh, from midnight UTC |
@@ -114,7 +116,7 @@ The API has no energy history for a Harvi. `energy_total` and `energy_green` (Za
 | Property | Meaning |
 | --- | --- |
 | `status` | Paused, Charging, Boosting or Completed |
-| `app_status` | Status as the myenergi app shows it, such as Phase switching in progress. See [Detailed Zappi status](api-fields.md#detailed-zappi-status-zsh) |
+| `app_status` | Status as the myenergi app shows it, such as "EV is full". See [Detailed Zappi status](api-fields.md#detailed-zappi-status-zsh) |
 | `fault` | Text of the current fault, `None` without one |
 | `plugged_in`, `is_charging` | `True`, `False`, or `None` when unknown |
 | `plug_status` | EV Disconnected, EV Connected, Waiting for EV, EV ready to charge, Charging or Fault |
@@ -218,7 +220,8 @@ With several hubs on one account, the first one is used. You can also make `Hub(
 
 - A control method returns `True` when the command was sent. `False` means it was not carried out, for example without the app login.
 - `True` does not confirm that the device acted. Refresh to see the result.
-- A status or charge mode the library does not know is `None`. The API can add values at any time.
+- A value the API did not send is `None`. Power is 0 only when the API sent 0.
+- A status or charge mode the library does not know is `None` too. The library logs a warning with the raw value once, each time it appears. Please report it, so it can get a name.
 
 ## Errors
 
