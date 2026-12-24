@@ -272,13 +272,19 @@ class MyenergiClient:
         self._calculate_totals()
 
     def _mark_missing(self, seen):
-        """Mark the devices the last reply left out, logging each change once."""
+        """Note since when a device is left out, logging each change once."""
         for serial, device in self.devices.items():
-            present = serial in seen
-            if present != device.in_last_reply:
-                state = "is back in" if present else "is missing from"
-                _LOGGER.info(f"{device.kind} {serial} {state} the myenergi reply")
-                device.in_last_reply = present
+            if serial in seen:
+                if device.missing_since is not None:
+                    _LOGGER.info(
+                        f"{device.kind} {serial} is back in the myenergi reply"
+                    )
+                    device.missing_since = None
+            elif device.missing_since is None:
+                _LOGGER.info(
+                    f"{device.kind} {serial} is missing from the myenergi reply"
+                )
+                device.missing_since = datetime.now(UTC)
 
     async def refresh_history_today(self):
         today = datetime.now(UTC)
