@@ -5,10 +5,12 @@ import pytest
 from pymyenergi.exceptions import WrongAppCredentials
 from pymyenergi.libbi import Libbi
 
+from . import FakeAppLogin
+
 pytestmark = pytest.mark.asyncio
 
 
-class MockLibbiConnection:
+class MockLibbiConnection(FakeAppLogin):
     def __init__(self, app_email="user@example.com", app_password="password"):
         self.app_email = app_email
         self.app_password = app_password
@@ -27,7 +29,7 @@ async def test_refresh(libbi_fetch_data_fixture):
     assert libbi.ct_groups == {"ct_internal_load": -457, "ct_grid": -72, "ct_dcpv": 320}
 
 
-class ReadConnection:
+class ReadConnection(FakeAppLogin):
     """Answers the app reads that Libbi.refresh_extra makes."""
 
     def __init__(self, hub_id):
@@ -67,7 +69,7 @@ async def test_refresh_extra_reads_only_the_libbi_settings():
 async def test_refused_app_login_does_not_stop_a_refresh(caplog):
     """Without a working app login the app settings are unknown, not an error."""
 
-    class RefusedConnection:
+    class RefusedConnection(FakeAppLogin):
         app_email = "me@example.com"
         app_password = "x"
 

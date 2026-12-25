@@ -6,12 +6,14 @@ from pymyenergi.exceptions import MyenergiException
 from pymyenergi.libbi import Libbi
 from pymyenergi.zappi import Zappi
 
+from . import FakeAppLogin
+
 pytestmark = pytest.mark.asyncio
 
 SERIAL = 16042300
 
 
-class FakeConnection:
+class FakeConnection(FakeAppLogin):
     """Answers the export margin calls, and the other app reads a Libbi makes."""
 
     def __init__(self, app_email="a@b.c", app_password="pw"):

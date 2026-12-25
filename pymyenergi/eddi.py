@@ -1,13 +1,6 @@
-import logging
-
-from pymyenergi.connection import Connection
-
 from . import EDDI
-from .base_device import BaseDevice
-from .base_device import MeteredDeviceMixin
-from .base_device import SixClampsMixin
-
-_LOGGER = logging.getLogger(__name__)
+from .base_device import MeteredDevice
+from .base_device import scaled
 
 MODE_NORMAL = 1
 MODE_STOPPED = 0
@@ -24,12 +17,8 @@ BOOST_TARGETS = {"heater1": 1, "heater2": 2, "relay1": 11, "relay2": 12}
 EDDI_MODES = ["Stopped", "Normal"]
 
 
-class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
-    """Eddi Client for myenergi API."""
-
-    def __init__(self, connection: Connection, serialno, data=None) -> None:
-        self.history_data = {}
-        super().__init__(connection, serialno, data)
+class Eddi(MeteredDevice):
+    """An Eddi, which heats water with surplus power."""
 
     @property
     def kind(self):
@@ -47,10 +36,7 @@ class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     @property
     def hsk(self):
         """Heatsink temperature"""
-        val = self._data.get("hsk", None)
-        if val is not None:
-            val = val / 10
-        return val
+        return scaled(self._data.get("hsk"), 10)
 
     @property
     def l1_phase(self):
@@ -59,7 +45,7 @@ class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     @property
     def status(self):
-        """Current status, one of Paused, Charging or Completed"""
+        """Current status, one of STATES"""
         return self._name_of("sta", STATES)
 
     @property
@@ -87,18 +73,13 @@ class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     @property
     def temp_name_1(self):
-        """Temperature probe 2 name"""
-        return self._data.get("ht1", None)
+        """Name of heater 1"""
+        return self._data.get("ht1")
 
     @property
     def temp_name_2(self):
-        """Temperature probe 2 name"""
-        return self._data.get("ht2", None)
-
-    @property
-    def priority(self):
-        """Current priority"""
-        return self._data.get("pri")
+        """Name of heater 2"""
+        return self._data.get("ht2")
 
     @property
     def active_heater(self):
@@ -112,11 +93,10 @@ class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     @property
     def is_boosting(self):
-        """For how much longer boost will be active in seconds"""
+        """Is a manual boost running"""
         return self._data.get("bsm", 0) == 1
 
-    # CT1 and CT2 are defined in base device
-    # The following properties are unknown, names might change
+    # The meaning of the following properties is unknown, names might change
     @property
     def r1a(self):
         """r1a?"""
@@ -154,8 +134,9 @@ class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         return True
 
     async def set_heater_priority(self, target: str):
-        """Start manual boost of target for time minutes"""
+        """Set which heater goes first"""
         target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
+        # The command repeats the current `cpm`, which the hub gives when asked
         response = await self._send_command(
             f"/cgi-set-heater-priority-E{self._serialno}"
         )
@@ -182,15 +163,7 @@ class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         ret = ret + f"Heater priority: {self.heater_priority}\n"
         if self.is_boosting:
             ret = ret + f"Boosting, {self.remaining_boost_time} miuntes left\n"
-        ret = ret + f"CT 1 {self.ct1.name} {self.ct1.power}W\n"
-        ret = ret + f"CT 2 {self.ct2.name} {self.ct2.power}W\n"
-        ret = ret + f"CT 3 {self.ct3.name} {self.ct3.power}W\n"
-        if self.ct4.name != "None":
-            ret = ret + f"CT 4 {self.ct4.name} {self.ct4.power}W\n"
-        if self.ct5.name != "None":
-            ret = ret + f"CT 5 {self.ct5.name} {self.ct5.power}W\n"
-        if self.ct6.name != "None":
-            ret = ret + f"CT 6 {self.ct6.name} {self.ct6.power}W\n"
+        ret = ret + self._show_clamps()
         if self.hsk is not None:
             ret = ret + f"Heatsink temperature: {self.hsk}C\n"
         if self.temp_1 != -1:

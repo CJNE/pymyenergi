@@ -2,6 +2,8 @@ import asyncio
 import logging
 from time import monotonic
 
+from .base_device import BaseDevice
+from .connection import Connection
 from .exceptions import MyenergiException
 
 _LOGGER = logging.getLogger(__name__)
@@ -24,9 +26,8 @@ class AppRead:
     warned about once, until a read works again.
     """
 
-    def __init__(self, what, logger):
+    def __init__(self, what):
         self._what = what
-        self._logger = logger
         self._read_at = None
         self._has_failed = False
 
@@ -41,43 +42,40 @@ class AppRead:
         try:
             async with asyncio.timeout(APP_READ_TIMEOUT):
                 await read()
-        except (MyenergiException, TimeoutError) as e:
+        except (MyenergiException, TimeoutError) as err:
             level = logging.DEBUG if self._has_failed else logging.WARNING
             # asyncio's TimeoutError has no text
-            reason = str(e) or "no answer in time"
-            self._logger.log(level, f"Could not fetch the {self._what}: {reason}")
+            reason = str(err) or "no answer in time"
+            _LOGGER.log(level, "Could not fetch the %s: %s", self._what, reason)
             self._has_failed = True
             return False
         self._has_failed = False
         return True
 
 
-class ExportMarginMixin:
+class ExportMarginMixin(BaseDevice):
     """Export margin setting, shared by Zappi and Libbi.
 
     Both devices use the same app call. It needs the app login (app_email and
-    app_password) on the connection. The class using this must have
-    `_connection`, `_serialno` and an `_extra_data` dict.
+    app_password) on the connection.
     """
 
-    _export_margin_read = None
+    def __init__(self, connection: Connection, serialno, data=None) -> None:
+        # Settings read from the app; the hub does not send them
+        self._extra_data = {}
+        self._export_margin_read = AppRead("export margin")
+        super().__init__(connection, serialno, data)
 
     async def _refresh_export_margin(self):
         """Read the export margin from the app, if there is an app login.
 
         Every poll calls this; see AppRead for how often the app is asked.
         """
-        if not (self._connection.app_email and self._connection.app_password):
-            return
-        if self._export_margin_read is None:
-            self._export_margin_read = AppRead("export margin", _LOGGER)
-        await self._export_margin_read.run(self._read_export_margin)
+        if self._connection.has_app_login:
+            await self._export_margin_read.run(self._read_export_margin)
 
     async def _read_export_margin(self):
-        settings = await self._connection.trpc_get(
-            "device.userDeviceSettings.getSettings",
-            {"deviceSerialNo": str(self._serialno)},
-        )
+        settings = await self.app_settings()
         # A reply of the wrong type leaves the margin unknown
         if not isinstance(settings, dict):
             settings = {}
@@ -92,9 +90,9 @@ class ExportMarginMixin:
 
         A change made in the myenergi app shows within 5 minutes.
         """
-        if self._connection.app_email and self._connection.app_password:
-            return self._extra_data.get("exportMargin")
-        return None
+        if not self._connection.has_app_login:
+            return None
+        return self._extra_data.get("exportMargin")
 
     def _show_export_margin(self):
         """The export margin line of show()"""
@@ -107,7 +105,7 @@ class ExportMarginMixin:
         margin = int(margin)
         if margin < 0 or margin > 10000 or margin % 50 != 0:
             raise ValueError("Export margin must be 0-10000 W in steps of 50")
-        if not (self._connection.app_email and self._connection.app_password):
+        if not self._connection.has_app_login:
             return False
         reply = await self._connection.trpc_post(
             "device.userDeviceSettings.setSettings",

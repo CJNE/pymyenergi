@@ -3,10 +3,12 @@ import pytest
 from pymyenergi.exceptions import MyenergiException
 from pymyenergi.libbi import Libbi
 
+from . import FakeAppLogin
+
 pytestmark = pytest.mark.asyncio
 
 
-class AppConnection:
+class AppConnection(FakeAppLogin):
     app_email = "user@example.com"
     app_password = "secret"
 

@@ -2,13 +2,15 @@ import pytest
 
 from pymyenergi.client import MyenergiClient
 
+from . import FakeAppLogin
+
 pytestmark = pytest.mark.asyncio
 
 ZAPPI = {"sno": 1}
 HARVI = {"sno": 2}
 
 
-class SiteConnection:
+class SiteConnection(FakeAppLogin):
     username = "1234"
     app_email = None
     app_password = None

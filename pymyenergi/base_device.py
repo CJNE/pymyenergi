@@ -1,6 +1,7 @@
 import logging
 from abc import ABC
 from abc import abstractmethod
+from collections import Counter
 from collections.abc import Hashable
 from datetime import UTC
 from datetime import datetime
@@ -20,9 +21,12 @@ ISSUES_URL = "https://github.com/CJNE/pymyenergi/issues"
 # A device may miss a reply; after this long its old values are not used
 MISSING_DEVICE_GRACE = timedelta(minutes=5)
 
+# The hub sends energy in joules (watt seconds)
+JOULES_PER_KWH = 3_600_000
+
 
 class CT:
-    """Current Transformer class"""
+    """A current transformer (CT) clamp"""
 
     def __init__(self, name, value=0, phase=None) -> None:
         self._name = name
@@ -56,10 +60,12 @@ class CT:
 
     @property
     def is_generation(self):
+        """Does the CT measure generation?"""
         return "generation" in self._name.lower()
 
     @property
     def is_grid(self):
+        """Does the CT measure the grid?"""
         return "grid" in self._name.lower()
 
 
@@ -162,7 +168,7 @@ class BaseDevice(ABC):
         return CT(
             self._data.get(f"ectt{ct_number}", "None"),
             self._data.get(f"ectp{ct_number}"),
-            self._data.get(f"ect{ct_number}p", None),
+            self._data.get(f"ect{ct_number}p"),
         )
 
     async def _send_command(self, url):
@@ -198,19 +204,21 @@ class BaseDevice(ABC):
         )
 
     async def energy_today(self, raw_response=False):
+        """Energy since midnight UTC, see fetch_history_data"""
         today = datetime.now(UTC)
         today = today.replace(hour=0, minute=0, second=0, microsecond=0)
-        # return await self.history_energy_minutes(today, 1440)
         return await self.history_energy_hours(today, 24, raw_response)
 
     async def history_energy_minutes(
         self, date_from, how_long=1440, raw_response=False
     ):
+        """Energy over a number of minutes, see fetch_history_data"""
         if date_from is None:
             date_from = datetime.now(UTC) - timedelta(minutes=how_long)
         return await self.fetch_history_data(date_from, how_long, MINUTE, raw_response)
 
     async def history_energy_hours(self, date_from, how_long=24, raw_response=False):
+        """Energy over a number of hours, see fetch_history_data"""
         if date_from is None:
             date_from = datetime.now(UTC) - timedelta(hours=how_long)
         return await self.fetch_history_data(date_from, how_long, HOUR, raw_response)
@@ -218,92 +226,58 @@ class BaseDevice(ABC):
     async def fetch_history_data(
         self, date_from, how_long, resolution, raw_response=False
     ):
-        energy_wh = {
-            "gep": 0,
-            "gen": 0,
-            "imp": 0,
-            "exp": 0,
-            "h1d": 0,
-            "h1b": 0,
-            "h2d": 0,
-            "h2b": 0,
-            "h3d": 0,
-            "h3b": 0,
-            "ct1": 0,
-            "ct2": 0,
-            "ct3": 0,
-            "ct4": 0,
-            "ct5": 0,
-            "ct6": 0,
-            "ive1": 0,
-            "ivi1": 0,
-            "bdp1": 0,
-            "bcp1": 0,
-            "pvp1": 0,
-        }
+        """Energy in kWh over `how_long` minutes or hours from a UTC time.
+
+        With raw_response the rows are returned as the hub sends them.
+        """
+        device = f"{self.prefix}{self._serialno}"
+        day = f"{date_from.year}-{date_from.month}-{date_from.day}"
         if resolution == MINUTE:
-            url = f"/cgi-jday-{self.prefix}{self._serialno}-{date_from.year}-{date_from.month}-{date_from.day}-{date_from.hour}-0-{how_long}"
+            url = f"/cgi-jday-{device}-{day}-{date_from.hour}-0-{how_long}"
         else:
-            url = f"/cgi-jdayhour-{self.prefix}{self._serialno}-{date_from.year}-{date_from.month}-{date_from.day}-{date_from.hour}-{how_long}"
-        _LOGGER.debug(f"Fetching {resolution} history data for {self.kind}")
+            url = f"/cgi-jdayhour-{device}-{day}-{date_from.hour}-{how_long}"
+        _LOGGER.debug("Fetching %s history data for %s", resolution, self.kind)
         response = await self._connection.get(url)
-        data = (
-            response.get(f"U{self.serial_number}")
-            if isinstance(response, dict)
-            else None
-        )
-        if not isinstance(data, list):
+        rows = None
+        if isinstance(response, dict):
+            rows = response.get(f"U{self.serial_number}")
+        if not isinstance(rows, list):
             raise unexpected_response(url, response)
         if raw_response:
-            return data
+            return rows
+
+        def total(*keys):
+            """Total of these keys over all rows, in kWh"""
+            joules = sum(row.get(key, 0) for row in rows for key in keys)
+            return joules / JOULES_PER_KWH
 
         try:
-            for row in data:
-                for key in energy_wh:
-                    if key in ["ct1", "ct2", "ct3", "ct4", "ct5", "ct6"]:
-                        watt_hours = (
-                            row.get(f"pe{key}", 0) / 3600
-                            - row.get(f"ne{key}", 0) / 3600
-                        )
-                    else:
-                        watt_hours = row.get(key, 0) / 3600
-                    energy_wh[key] = energy_wh[key] + watt_hours
+            boosted = round(total("h1b", "h2b", "h3b"), 2)
+            green = round(total("h1d", "h2d", "h3d"), 2)
+            energy = {
+                "generated": round(total("gep"), 2),
+                "grid_import": round(total("imp"), 2),
+                "grid_export": round(total("exp"), 2),
+                "battery_charge": round(total("bcp1"), 2),
+                "battery_discharge": round(total("bdp1"), 2),
+                "inverter_export": round(total("ive1"), 2),
+                "inverter_import": round(total("ivi1"), 2),
+                "device_boosted": boosted,
+                "device_green": green,
+                "device_total": boosted + green,
+            }
+            if resolution == MINUTE:
+                energy["pv_total"] = round(total("pvp1"), 2)
+            for number, clamp in enumerate(self.clamps, start=1):
+                net = total(f"pect{number}") - total(f"nect{number}")
+                if clamp.is_assigned:
+                    # Clamps of one kind add up: a 3-phase grid has three
+                    key = clamp.name_as_key
+                    energy[key] = round(energy.get(key, 0) + net, 2)
         except (AttributeError, TypeError) as err:
             # A row that is not an object, or a value that is not a number
             raise unexpected_response(url, response) from err
-
-        device_boosted = round(
-            (energy_wh["h1b"] + energy_wh["h2b"] + energy_wh["h3b"]) / 1000, 2
-        )
-        device_green = round(
-            (energy_wh["h1d"] + energy_wh["h2d"] + energy_wh["h3d"]) / 1000, 2
-        )
-
-        return_data = {
-            "generated": round(energy_wh["gep"] / 1000, 2),
-            "grid_import": round(energy_wh["imp"] / 1000, 2),
-            "grid_export": round(energy_wh["exp"] / 1000, 2),
-            "battery_charge": round(energy_wh["bcp1"] / 1000, 2),
-            "battery_discharge": round(energy_wh["bdp1"] / 1000, 2),
-            "inverter_export": round(energy_wh["ive1"] / 1000, 2),
-            "inverter_import": round(energy_wh["ivi1"] / 1000, 2),
-            "device_boosted": device_boosted,
-            "device_green": device_green,
-            "device_total": device_boosted + device_green,
-        }
-        if resolution == MINUTE:
-            return_data["pv_total"] = round(energy_wh["pvp1"] / 1000, 2)
-
-        for i in range(6):
-            key = f"ct{i + 1}"
-            if hasattr(self, key):
-                ct_key = getattr(self, key).name_as_key
-                if ct_key != "ct_none":
-                    return_data[ct_key] = round(
-                        (return_data.get(ct_key, 0) + (energy_wh[f"ct{i + 1}"] / 1000)),
-                        2,
-                    )
-        return return_data
+        return energy
 
     @property
     def name(self):
@@ -317,12 +291,12 @@ class BaseDevice(ABC):
     @property
     def serial_number(self):
         """Serial Number"""
-        return self._data.get("sno", None)
+        return self._data.get("sno")
 
     @property
     def firmware_version(self):
         """Firmware version"""
-        return self._data.get("fwv", None)
+        return self._data.get("fwv")
 
     @property
     def date(self):
@@ -333,6 +307,11 @@ class BaseDevice(ABC):
     def time(self):
         """Device time"""
         return self._data.get("tim")
+
+    @property
+    def clamps(self):
+        """All CT clamps of the device, also the ones that are not assigned"""
+        return [self._create_ct(number) for number in range(1, self._ct_count + 1)]
 
     @property
     def ct1(self):
@@ -351,31 +330,22 @@ class BaseDevice(ABC):
 
     @property
     def ct_keys(self):
-        """Return CT key names that are not none"""
-        keys = {}
-        for i in range(self._ct_count):
-            ct = getattr(self, f"ct{i + 1}")
-            if ct.name_as_key == "ct_none":
-                continue
-            keys[ct.name_as_key] = keys.get(ct.name_as_key, 0) + 1
-        return keys
+        """How many clamps there are of each kind, for example {"ct_grid": 3}"""
+        return dict(Counter(ct.name_as_key for ct in self.clamps if ct.is_assigned))
+
+    def refresh_ct_groups(self):
+        """Add up the power of the clamps of each kind"""
+        groups = {}
+        for ct in self.clamps:
+            if ct.is_assigned:
+                key = ct.name_as_key
+                groups[key] = add_power(groups.get(key), ct.power)
+        self.ct_groups = groups
 
     @property
     def data(self):
         """All device data"""
         return self._data
-
-    def refresh_ct_groups(self):
-        groups = {}
-        for i in range(6):
-            key = f"ct{i + 1}"
-            if hasattr(self, key):
-                ct = getattr(self, key)
-                if ct.name_as_key != "ct_none":
-                    groups[ct.name_as_key] = add_power(
-                        groups.get(ct.name_as_key), ct.power
-                    )
-        self.ct_groups = groups
 
     @data.setter
     def data(self, value):
@@ -402,6 +372,13 @@ class BaseDevice(ABC):
         """Refresh device data"""
         self.data = await self.fetch_data()
 
+    async def refresh_extra(self):  # noqa: B027  (optional, so not abstract)
+        """Read the settings that only the app has; the Zappi and Libbi have some"""
+
+    @abstractmethod
+    def show(self, short_format=False):
+        """All data in human readable format, or only the name in short"""
+
     def __str__(self):
         return f"{self.kind} S/N: {self._serialno}"
 
@@ -409,10 +386,17 @@ class BaseDevice(ABC):
         return f"{self.kind}-{self._serialno}"
 
 
-class SixClampsMixin:
-    """CT4 to CT6, for the Zappi, Eddi+ and Libbi."""
+class MeteredDevice(BaseDevice):
+    """Shared by the Zappi, Eddi and Libbi: six clamps, readings and energy history.
+
+    The Harvi only has clamps, and three of them.
+    """
 
     _ct_count = 6
+
+    def __init__(self, connection: Connection, serialno, data=None) -> None:
+        self.history_data = {}
+        super().__init__(connection, serialno, data)
 
     @property
     def ct4(self):
@@ -429,12 +413,10 @@ class SixClampsMixin:
         """Current transformer 6"""
         return self._create_ct(6)
 
-
-class MeteredDeviceMixin:
-    """Readings, energy history and priority of the Zappi, Eddi and Libbi.
-
-    The Harvi only has clamps, so it does not use this.
-    """
+    @property
+    def priority(self):
+        """Priority among the devices that take surplus power"""
+        return self._data.get("pri")
 
     @property
     def supply_frequency(self):
@@ -465,6 +447,14 @@ class MeteredDeviceMixin:
     def energy_green(self):
         """Device green energy from history data"""
         return self.history_data.get("device_green")
+
+    def _show_clamps(self):
+        """The clamp lines of show(); CT4 to CT6 only when they are assigned"""
+        return "".join(
+            f"CT {number} {ct.name} {ct.power}W\n"
+            for number, ct in enumerate(self.clamps, start=1)
+            if number <= 3 or ct.is_assigned
+        )
 
     def _show_energy(self):
         """The energy lines of show(), only for history that was read"""

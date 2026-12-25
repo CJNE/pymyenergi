@@ -1,47 +1,43 @@
 #  SPDX-License-Identifier: Apache-2.0
-"""
-Python Package for controlling Porsche Connect API.
+"""Exceptions of the library, and texts for logs without private data."""
 
-"""
-
-import logging
 import re
 
-_LOGGER = logging.getLogger(__name__)
+_HTTP_ERRORS = {
+    401: "UNAUTHORIZED",
+    404: "NOT_FOUND",
+    405: "MOBILE_ACCESS_DISABLED",
+    408: "VEHICLE_UNAVAILABLE",
+    423: "ACCOUNT_LOCKED",
+    429: "TOO_MANY_REQUESTS",
+    500: "SERVER_ERROR",
+    503: "SERVICE_MAINTENANCE",
+    504: "UPSTREAM_TIMEOUT",
+}
 
 
 class MyenergiException(Exception):
-    """Class of Porsche API exceptions."""
+    """Something went wrong with a request to myenergi.
 
-    def __init__(self, code=None, *args, **kwargs):
-        """Initialize exceptions for the Porsche API."""
+    `code` is the HTTP status or a text like "CONNECTION_ERROR", None when
+    neither is known. `message` is the text for it.
+    """
+
+    code = None
+
+    def __init__(self, code=None, *args):
+        """Take the HTTP status or a text"""
         self.message = ""
-        super().__init__(*args, **kwargs)
+        super().__init__(*args)
         if code is not None:
             self.code = code
             if isinstance(code, str):
                 self.message = self.code
                 return
-            if self.code == 401:
-                self.message = "UNAUTHORIZED"
-            elif self.code == 404:
-                self.message = "NOT_FOUND"
-            elif self.code == 405:
-                self.message = "MOBILE_ACCESS_DISABLED"
-            elif self.code == 408:
-                self.message = "VEHICLE_UNAVAILABLE"
-            elif self.code == 423:
-                self.message = "ACCOUNT_LOCKED"
-            elif self.code == 429:
-                self.message = "TOO_MANY_REQUESTS"
-            elif self.code == 500:
-                self.message = "SERVER_ERROR"
-            elif self.code == 503:
-                self.message = "SERVICE_MAINTENANCE"
-            elif self.code == 504:
-                self.message = "UPSTREAM_TIMEOUT"
-            elif self.code > 299:
-                self.message = f"UNKNOWN_ERROR_{self.code}"
+            if code in _HTTP_ERRORS:
+                self.message = _HTTP_ERRORS[code]
+            elif code > 299:
+                self.message = f"UNKNOWN_ERROR_{code}"
 
     def __str__(self):
         return self.message or super().__str__() or type(self).__name__
@@ -98,9 +94,7 @@ def unexpected_response(url, body):
 
 
 class WrongCredentials(MyenergiException):
-    """Class of exceptions for incomplete credentials."""
-
-    pass
+    """The hub login (serial and API key) is refused."""
 
 
 class WrongAppCredentials(WrongCredentials):
@@ -108,8 +102,6 @@ class WrongAppCredentials(WrongCredentials):
 
     A subclass of WrongCredentials, so existing `except WrongCredentials` keeps working.
     """
-
-    pass
 
 
 class UnsupportedCommand(MyenergiException):
@@ -119,6 +111,4 @@ class UnsupportedCommand(MyenergiException):
 
 
 class TimeoutException(MyenergiException):
-    """Class of exceptions for incomplete credentials."""
-
-    pass
+    """myenergi did not answer in time."""
