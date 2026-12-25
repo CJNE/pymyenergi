@@ -1,6 +1,6 @@
 # Library
 
-pymyenergi is an async library built on [httpx](https://www.python-httpx.org). It needs Python 3.12 or newer and ships type information (`py.typed`), though not every method is annotated yet.
+pymyenergi is an async library built on [httpx](https://www.python-httpx.org). It needs Python 3.12 or newer and is fully typed (`py.typed`). Types of device values are what myenergi normally sends; most values it leaves out are `None`.
 
 | Class | Import from | Purpose |
 | --- | --- | --- |

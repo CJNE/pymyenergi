@@ -1,3 +1,5 @@
+from typing import Any
+
 from . import EDDI
 from .base_device import MeteredDevice
 from .base_device import scaled
@@ -21,39 +23,39 @@ class Eddi(MeteredDevice):
     """An Eddi, which heats water with surplus power."""
 
     @property
-    def kind(self):
+    def kind(self) -> str:
         return EDDI
 
     @property
-    def prefix(self):
+    def prefix(self) -> str:
         return "E"
 
     @property
-    def heater_priority(self):
+    def heater_priority(self) -> int | None:
         """Current heater priority"""
         return self._data.get("hpri")
 
     @property
-    def hsk(self):
+    def hsk(self) -> float | None:
         """Heatsink temperature"""
         return scaled(self._data.get("hsk"), 10)
 
     @property
-    def l1_phase(self):
+    def l1_phase(self) -> int | None:
         """What phase L1 is connected to"""
         return self._data.get("pha")
 
     @property
-    def status(self):
+    def status(self) -> str | None:
         """Current status, one of STATES"""
         return self._name_of("sta", STATES)
 
     @property
-    def consumed_session(self):
+    def consumed_session(self) -> float | None:
         """Energy diverted this session kWh"""
         return self._data.get("che")
 
-    def _probe_temp(self, key):
+    def _probe_temp(self, key: str) -> int:
         """Probe temperature, -1 if no probe is connected"""
         temp = self._data.get(key, -1)
         # The Eddi sends 127 for a probe that is not plugged in
@@ -62,57 +64,57 @@ class Eddi(MeteredDevice):
         return temp
 
     @property
-    def temp_1(self):
+    def temp_1(self) -> int:
         """Temperature probe 1 temp, -1 if no probe"""
         return self._probe_temp("tp1")
 
     @property
-    def temp_2(self):
+    def temp_2(self) -> int:
         """Temperature probe 2 temp, -1 if no probe"""
         return self._probe_temp("tp2")
 
     @property
-    def temp_name_1(self):
+    def temp_name_1(self) -> str | None:
         """Name of heater 1"""
         return self._data.get("ht1")
 
     @property
-    def temp_name_2(self):
+    def temp_name_2(self) -> str | None:
         """Name of heater 2"""
         return self._data.get("ht2")
 
     @property
-    def active_heater(self):
+    def active_heater(self) -> int | None:
         """Active heater"""
         return self._data.get("hno")
 
     @property
-    def remaining_boost_time(self):
+    def remaining_boost_time(self) -> int:
         """For how much longer boost will be active in seconds"""
         return self._data.get("rbt", 0)
 
     @property
-    def is_boosting(self):
+    def is_boosting(self) -> bool:
         """Is a manual boost running"""
         return self._data.get("bsm", 0) == 1
 
     # The meaning of the following properties is unknown, names might change
     @property
-    def r1a(self):
+    def r1a(self) -> Any:
         """r1a?"""
         return self._data.get("r1a")
 
     @property
-    def r2a(self):
+    def r2a(self) -> Any:
         """r2a?"""
         return self._data.get("r2a")
 
     @property
-    def r1b(self):
+    def r1b(self) -> Any:
         """r1b?"""
         return self._data.get("r1b")
 
-    async def set_operating_mode(self, mode: str):
+    async def set_operating_mode(self, mode: str) -> bool:
         """Stopped or normal mode"""
         mode_int = EDDI_MODES.index(mode.capitalize())
         await self._send_command(f"/cgi-eddi-mode-E{self._serialno}-{mode_int}")
@@ -123,7 +125,7 @@ class Eddi(MeteredDevice):
             self._data["sta"] = 1
         return True
 
-    async def manual_boost(self, target: str, time: int):
+    async def manual_boost(self, target: str, time: int) -> bool:
         """Start manual boost of target for time minutes, less than 1 cancels"""
         target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
         minutes = int(float(time))
@@ -133,7 +135,7 @@ class Eddi(MeteredDevice):
         )
         return True
 
-    async def set_heater_priority(self, target: str):
+    async def set_heater_priority(self, target: str) -> bool:
         """Set which heater goes first"""
         target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
         # The command repeats the current `cpm`, which the hub gives when asked
@@ -147,7 +149,7 @@ class Eddi(MeteredDevice):
         self._data["hpri"] = target_int
         return True
 
-    def show(self, short_format=False):
+    def show(self, short_format: bool = False) -> str:
         """Returns a string with all data in human readable format"""
         ret = ""
         name = ""

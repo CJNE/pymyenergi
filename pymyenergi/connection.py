@@ -7,6 +7,7 @@ import logging
 import random
 import re
 import threading
+from typing import Any
 
 import httpx
 from botocore.exceptions import BotoCoreError
@@ -48,12 +49,12 @@ _BASE_WAIT = 1
 _MAX_RETRY_AFTER = 30
 
 
-async def _pause(seconds):
+async def _pause(seconds: float) -> None:
     """Wait before a retry. Tests replace this to not really wait."""
     await asyncio.sleep(seconds)
 
 
-def _wait_before_retry(attempt, response=None):
+def _wait_before_retry(attempt: int, response: httpx.Response | None = None) -> float:
     """Seconds to wait after a failed attempt (1 is the first)."""
     retry_after = response.headers.get("Retry-After", "") if response else ""
     if retry_after.isdigit():
@@ -61,7 +62,7 @@ def _wait_before_retry(attempt, response=None):
     return _BASE_WAIT * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
 
 
-def _app_login_error(err):
+def _app_login_error(err: Exception) -> MyenergiException:
     """The library error for a failed AWS Cognito call (login or token renewal)."""
     if isinstance(err, ClientError):
         # For example a wrong password or an unknown email
@@ -84,18 +85,18 @@ class Connection:
 
     def __init__(
         self,
-        username: str = None,
-        password: str = None,
-        app_password: str = None,
-        app_email: str = None,
+        username: str | None = None,
+        password: str | None = None,
+        app_password: str | None = None,
+        app_email: str | None = None,
         timeout: int = 20,
-        asyncClient=None,
+        asyncClient: httpx.AsyncClient | None = None,
         lazy_app_login: bool = False,
     ) -> None:
         """Keep the logins, and sign in to the app unless lazy_app_login is set."""
         self.timeout = timeout
         self.director_url = "https://director.myenergi.net"
-        self.base_url = None
+        self.base_url: str | None = None
         # A client given by the caller is used as is; otherwise make one for this connection
         self._owns_client = asyncClient is None
         self.asyncClient = httpx.AsyncClient() if asyncClient is None else asyncClient
@@ -105,9 +106,9 @@ class Connection:
         self.password = password
         self.app_password = app_password
         self.app_email = app_email
-        self.auth = httpx.DigestAuth(self.username, self.password)
+        self.auth = httpx.DigestAuth(self.username or "", self.password or "")
         self.headers = {"User-Agent": "Wget/1.14 (linux-gnu)"}
-        self.oauth = None
+        self.oauth: Cognito | None = None
         self._app_login_refused = False
         # App requests check the token in worker threads; one at a time
         self._token_lock = threading.Lock()
@@ -121,16 +122,16 @@ class Connection:
         _LOGGER.debug("New connection created")
 
     @property
-    def has_app_login(self):
+    def has_app_login(self) -> bool:
         """Whether there is an app login; without it the app API cannot be used"""
         return bool(self.app_email and self.app_password)
 
-    async def close(self):
+    async def close(self) -> None:
         """Close the HTTP client, unless the caller gave it."""
         if self._owns_client:
             await self.asyncClient.aclose()
 
-    def _app_login(self):
+    def _app_login(self) -> None:
         """Sign in with the app email and password. Blocks."""
         if self._app_login_refused:
             # Sending a refused password over and over could lock the account
@@ -146,7 +147,7 @@ class Connection:
         self.oauth = oauth
         self.oauth_headers = {"Authorization": f"Bearer {oauth.access_token}"}
 
-    def _checkMyenergiServerURL(self, response):
+    def _checkMyenergiServerURL(self, response: httpx.Response) -> None:
         """Remember the server a reply names.
 
         Every reply of a myenergi server names the server that holds the
@@ -174,7 +175,7 @@ class Connection:
             _LOGGER.info("Updated myenergi active server to %s", new_url)
         self.base_url = new_url
 
-    async def discoverLocations(self):
+    async def discoverLocations(self) -> None:
         """Remember the invitation id, which a guest account sends with each request."""
         if self.has_app_login:
             url = "/api/Location"
@@ -187,7 +188,7 @@ class Connection:
             except (KeyError, IndexError, TypeError) as err:
                 raise unexpected_response(url, locs) from err
 
-    async def discoverHubs(self):
+    async def discoverHubs(self) -> None:
         """Remember the id of the first hub of the account (needed for tariffs)."""
         if self.has_app_login:
             url = "/api/Product/UserHubsAndDevices"
@@ -197,7 +198,7 @@ class Connection:
             except (KeyError, IndexError, TypeError) as err:
                 raise unexpected_response(url, hubs) from err
 
-    def checkAndUpdateToken(self, force=False):
+    def checkAndUpdateToken(self, force: bool = False) -> None:
         """Renew the app access token if it expired (or always, with force).
 
         Signs in first if that has not happened yet (lazy_app_login), and again
@@ -224,7 +225,14 @@ class Connection:
                     "Authorization": f"Bearer {self.oauth.access_token}"
                 }
 
-    async def _send_app(self, method, url, json=None, base=None, params=None):
+    async def _send_app(
+        self,
+        method: str,
+        url: str,
+        json: Any = None,
+        base: str | None = None,
+        params: dict[str, str] | None = None,
+    ) -> Any:
         """Send a request to the myenergi app API with the app token.
 
         By default that is myaccount.myenergi.com; `base` selects another host
@@ -284,7 +292,7 @@ class Connection:
                 raise MyenergiException(status)
             await _pause(_wait_before_retry(attempt, response))
 
-    async def _find_server(self):
+    async def _find_server(self) -> None:
         """Ask the director which myenergi server holds this hub.
 
         When it cannot be reached, the server of before is used again.
@@ -310,11 +318,11 @@ class Connection:
             raise MyenergiException(response.status_code)
         self.do_query_asn = False
 
-    async def _send_hub(self, method, url, json=None):
+    async def _send_hub(self, method: str, url: str, json: Any = None) -> Any:
         """Send a request to the hub's myenergi server, with the hub login."""
         if self.base_url is None or self.do_query_asn:
             await self._find_server()
-        full_url = self.base_url + url
+        full_url = f"{self.base_url}{url}"
         try:
             _LOGGER.debug("%s %s", method, redact_query(full_url))
             response = await self.asyncClient.request(
@@ -345,7 +353,9 @@ class Connection:
         self.do_query_asn = True
         raise MyenergiException(response.status_code)
 
-    async def send(self, method, url, json=None, oauth=False):
+    async def send(
+        self, method: str, url: str, json: Any = None, oauth: bool = False
+    ) -> Any:
         """Send a request to the hub, or to the account API with oauth=True.
 
         Returns None for an account request without an app login.
@@ -357,7 +367,7 @@ class Connection:
         _LOGGER.error("Trying to use OAuth without app credentials")
         return None
 
-    async def _trpc(self, method, procedure, payload):
+    async def _trpc(self, method: str, procedure: str, payload: Any) -> Any:
         """Call a procedure on the myenergi app tRPC backend (requires OAuth)"""
         if not self.has_app_login:
             _LOGGER.error("Trying to use the app API without app credentials")
@@ -381,26 +391,26 @@ class Connection:
             # For example an error object in a 200 reply
             raise MyenergiException("APP_REPLY_UNEXPECTED") from err
 
-    async def trpc_get(self, procedure, payload):
+    async def trpc_get(self, procedure: str, payload: Any) -> Any:
         """Read from the app API. Returns None without an app login."""
         return await self._trpc("GET", procedure, payload)
 
-    async def trpc_post(self, procedure, payload):
+    async def trpc_post(self, procedure: str, payload: Any) -> Any:
         """Send a change to the app API. Returns None without an app login."""
         return await self._trpc("POST", procedure, payload)
 
-    async def get(self, url, data=None, oauth=False):
+    async def get(self, url: str, data: Any = None, oauth: bool = False) -> Any:
         """Send a GET request, see send"""
         return await self.send("GET", url, data, oauth)
 
-    async def post(self, url, data=None, oauth=False):
+    async def post(self, url: str, data: Any = None, oauth: bool = False) -> Any:
         """Send a POST request, see send"""
         return await self.send("POST", url, data, oauth)
 
-    async def put(self, url, data=None, oauth=False):
+    async def put(self, url: str, data: Any = None, oauth: bool = False) -> Any:
         """Send a PUT request, see send"""
         return await self.send("PUT", url, data, oauth)
 
-    async def delete(self, url, data=None, oauth=False):
+    async def delete(self, url: str, data: Any = None, oauth: bool = False) -> Any:
         """Send a DELETE request, see send"""
         return await self.send("DELETE", url, data, oauth)

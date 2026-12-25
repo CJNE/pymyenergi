@@ -7,19 +7,27 @@ import json
 import logging
 import os
 import sys
+from argparse import Namespace
+from collections.abc import Iterable
 from getpass import getpass
 from pathlib import Path
+from typing import Any
 
+from pymyenergi.base_device import BaseDevice
 from pymyenergi.client import MyenergiClient
 from pymyenergi.client import device_factory
 from pymyenergi.connection import Connection
 from pymyenergi.eddi import BOOST_TARGETS
 from pymyenergi.eddi import EDDI_MODES
+from pymyenergi.eddi import Eddi
 from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import WrongAppCredentials
 from pymyenergi.exceptions import WrongCredentials
+from pymyenergi.hub import Hub
 from pymyenergi.libbi import LIBBI_MODES
+from pymyenergi.libbi import Libbi
 from pymyenergi.zappi import CHARGE_MODES
+from pymyenergi.zappi import Zappi
 
 from . import DEVICE_TYPES
 from . import EDDI
@@ -59,7 +67,7 @@ logging.basicConfig()
 logging.root.setLevel(logging.WARNING)
 
 
-async def tariff_command(hub, args):
+async def tariff_command(hub: Hub, args: Namespace) -> None:
     """`myenergi tariff show` and `myenergi tariff set <json>`"""
     if args.action == "set" and not args.arg:
         sys.exit("The new tariff must be specified, as JSON")
@@ -80,29 +88,30 @@ async def tariff_command(hub, args):
     print(json.dumps(tariff, indent=2))
 
 
-def print_json(data):
+def print_json(data: Any) -> None:
     """Print data as indented JSON"""
     print(json.dumps(data, indent=2))
 
 
-def one_of(names, args, what):
+def one_of(names: Iterable[str], args: Namespace, what: str) -> str:
     """The first argument in lower case. Exits unless it is one of `names`."""
     if not args.arg or args.arg[0].lower() not in [name.lower() for name in names]:
         sys.exit(f"{what} must be specified, one of {', '.join(names)}")
     return args.arg[0].lower()
 
 
-def number(args, message):
+def number(args: Namespace, message: str) -> str:
     """The first argument if it is a whole number. Exits with `message` otherwise."""
     if not args.arg or not args.arg[0].isnumeric():
         sys.exit(message)
     return args.arg[0]
 
 
-async def device_action(device, args, has_app_login):
+async def device_action(device: Any, args: Namespace, has_app_login: bool) -> None:
     """Run `myenergi <zappi|eddi|harvi|libbi> <action>` on one device.
 
-    The argument parser only lets through the actions that a kind of device has.
+    The argument parser only lets through the actions that a kind of device has,
+    which is why `device` needs no narrower type.
     """
     if args.action == "show":
         if args.json:
@@ -137,7 +146,7 @@ async def device_action(device, args, has_app_login):
         await libbi_action(device, args)
 
 
-async def zappi_action(zappi, args):
+async def zappi_action(zappi: Zappi, args: Namespace) -> None:
     """The actions that only a Zappi has"""
     if args.action == "stop":
         await zappi.stop_charge()
@@ -175,7 +184,7 @@ async def zappi_action(zappi, args):
         print("Cancelled smart regs delay")
 
 
-async def eddi_action(eddi, args):
+async def eddi_action(eddi: Eddi, args: Namespace) -> None:
     """The actions that only an Eddi has"""
     if args.action == "mode":
         mode = one_of(EDDI_MODES, args, "A mode")
@@ -195,7 +204,7 @@ async def eddi_action(eddi, args):
         print(f"Heater priority was set to {target}")
 
 
-async def libbi_action(libbi, args):
+async def libbi_action(libbi: Libbi, args: Namespace) -> None:
     """The actions that only a Libbi has"""
     if args.action == "mode":
         mode = one_of(LIBBI_MODES, args, "A mode")
@@ -213,7 +222,7 @@ async def libbi_action(libbi, args):
         print(f"Charge target was set to {target}Wh")
 
 
-def ask_app_login(args):
+def ask_app_login(args: Namespace) -> tuple[str, str]:
     """The app email and password, asked for when they are not given"""
     if args.skip_oauth:
         return "", ""
@@ -225,7 +234,9 @@ def ask_app_login(args):
     return email, args.app_password or getpass(prompt="App password: ")
 
 
-async def find_devices(client, conn, args):
+async def find_devices(
+    client: MyenergiClient, conn: Connection, args: Namespace
+) -> list[BaseDevice]:
     """The devices that `myenergi <kind> [-s serial]` is about, with their data"""
     if args.serial is None:
         return await client.get_devices(args.command)
@@ -236,7 +247,9 @@ async def find_devices(client, conn, args):
     return [device]
 
 
-async def run_command(client, conn, args, has_app_login):
+async def run_command(
+    client: MyenergiClient, conn: Connection, args: Namespace, has_app_login: bool
+) -> None:
     """Run the command that was asked for"""
     if args.command == "list":
         for device in await client.get_devices(args.kind):
@@ -253,7 +266,7 @@ async def run_command(client, conn, args, has_app_login):
             await device_action(device, args, has_app_login)
 
 
-async def main(args):
+async def main(args: Namespace) -> None:
     """Log in and run one command. Exits with a message when it fails."""
     # Before asking for a login, which the version does not need
     if args.version:
@@ -282,7 +295,7 @@ async def main(args):
         sys.exit(str(err))
 
 
-def cli():
+def cli() -> None:
     """Read the config file and the arguments, and run the command"""
     config = configparser.ConfigParser()
     config["hub"] = {"serial": "", "password": "", "app_password": "", "app_email": ""}

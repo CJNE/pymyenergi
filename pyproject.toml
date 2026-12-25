@@ -38,9 +38,15 @@ pymyenergi = ["VERSION", "py.typed"]
 [tool.mypy]
 python_version = "3.12"
 files = ["pymyenergi"]
-# Start lenient, tighten later: the code is only partly annotated
+strict = true
+# Values are passed on as the undocumented API sends them. Their types are what
+# docs/api-fields.md says, which mypy cannot check.
+warn_return_any = false
+
+[[tool.mypy.overrides]]
+# These libraries ship no type information
+module = ["botocore.*", "pycognito.*"]
 ignore_missing_imports = true
-check_untyped_defs = false
 
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"

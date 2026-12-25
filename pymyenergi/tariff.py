@@ -6,12 +6,15 @@ the home. Prices are per half hour, and passed on as myenergi sends them, in
 pence or cents per kWh.
 """
 
+from collections.abc import Callable
 from datetime import UTC
 from datetime import date
 from datetime import datetime
 from datetime import time
 from datetime import timedelta
 from datetime import timezone as fixed_offset
+from datetime import tzinfo
+from typing import Any
 from typing import NamedTuple
 
 from .exceptions import MyenergiException
@@ -29,21 +32,23 @@ class Price(NamedTuple):
     value: float
 
 
-def _with_offset(moment):
+def _with_offset(moment: datetime) -> datetime:
     """The same moment with a fixed UTC offset.
 
     Python compares two times of one timezone by their wall clock, which is
     wrong in the hour that comes twice when the clock goes back.
     """
-    return moment.astimezone(fixed_offset(moment.utcoffset()))
+    return moment.astimezone(fixed_offset(moment.utcoffset() or timedelta(0)))
 
 
-def _as_date(day):
+def _as_date(day: date | str) -> date:
     """A date, also when given as "YYYY-MM-DD" text."""
     return date.fromisoformat(day) if isinstance(day, str) else day
 
 
-def _prices(day, timezone, price_at):
+def _prices(
+    day: date, timezone: tzinfo, price_at: Callable[[datetime], float | None]
+) -> list[Price]:
     """The half hours of a day that have a price; price_at gets the wall clock time."""
     # Counted in UTC: a day has 23 or 25 hours when the clock changes
     start = datetime.combine(day, time(), timezone).astimezone(UTC)
@@ -65,7 +70,9 @@ def _prices(day, timezone, price_at):
     return prices
 
 
-def prices_from_schedules(schedules, day, timezone):
+def prices_from_schedules(
+    schedules: list[dict[str, Any]] | None, day: date | str, timezone: tzinfo
+) -> list[Price]:
     """The half-hour prices of a day from Hub.price_schedules().
 
     `day` is a date or a "YYYY-MM-DD" string.
@@ -83,7 +90,7 @@ def prices_from_schedules(schedules, day, timezone):
             bands = schedule["tariffs"]
             break
 
-    def price_at(when):
+    def price_at(when: datetime) -> float | None:
         minute = when.hour * 60 + when.minute
         for band in bands:
             if band["fromMinutes"] <= minute < band["toMinutes"]:
@@ -93,7 +100,7 @@ def prices_from_schedules(schedules, day, timezone):
     return _prices(day, timezone, price_at)
 
 
-def prices_from_intervals(reply, day, timezone):
+def prices_from_intervals(reply: Any, day: date | str, timezone: tzinfo) -> list[Price]:
     """The half-hour prices of a day from the reply of Hub.price_intervals().
 
     `day` is a date or a "YYYY-MM-DD" string.
@@ -109,7 +116,7 @@ def prices_from_intervals(reply, day, timezone):
         return []
     if not isinstance(rows, list):
         raise MyenergiException("energyPrices is not a list")
-    values = {}
+    values: dict[datetime, float] = {}
     for interval in rows:
         try:
             start = datetime.fromisoformat(interval["validFrom"])

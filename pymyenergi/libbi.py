@@ -1,3 +1,5 @@
+from typing import Any
+
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import unexpected_response
@@ -97,11 +99,16 @@ LIBBI_MODE_CONFIG = {
 class Libbi(ExportMarginMixin, MeteredDevice):
     """A Libbi, a home battery."""
 
-    def __init__(self, connection: Connection, serialno, data=None) -> None:
+    def __init__(
+        self,
+        connection: Connection,
+        serialno: int | str,
+        data: dict[str, Any] | None = None,
+    ) -> None:
         self._app_settings_read = AppRead("libbi app settings")
         super().__init__(connection, serialno, data)
 
-    async def refresh_extra(self):
+    async def refresh_extra(self) -> None:
         """Read the settings that only the app has, if there is an app login"""
         if not self._connection.has_app_login:
             return
@@ -110,7 +117,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         if await self._app_settings_read.run(self._refresh_app_settings):
             await self._refresh_export_margin()
 
-    async def _refresh_app_settings(self):
+    async def _refresh_app_settings(self) -> None:
         """Read charge from grid and the charge target from the app API."""
         serial = str(self.serial_number)
         url = "/api/AccountAccess/LibbiMode?serialNo=" + serial
@@ -139,83 +146,83 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         self._extra_data["charge_target"] = target
 
     @property
-    def kind(self):
+    def kind(self) -> str:
         return LIBBI
 
     @property
-    def status(self):
+    def status(self) -> str | None:
         """Current status, one of STATES, None for an unknown code"""
         return self._name_of("sta", STATES)
 
     @property
-    def local_mode(self):
+    def local_mode(self) -> str | None:
         """Operating mode as the API names it, see get_mode_description"""
         return self._data.get("lmo")
 
     @property
-    def consumed_session(self):
+    def consumed_session(self) -> float | None:
         """Energy diverted this session kWh"""
         return self._data.get("che")
 
     @property
-    def state_of_charge(self):
+    def state_of_charge(self) -> int | None:
         """State of Charge in %"""
         return self._data.get("soc")
 
     @property
-    def battery_size(self):
+    def battery_size(self) -> float | None:
         """Battery size in kWh"""
         return scaled(self._data.get("mbc"), 1000)
 
     @property
-    def inverter_size(self):
+    def inverter_size(self) -> float | None:
         """Inverter size in kW"""
         return scaled(self._data.get("mic"), 1000)
 
     @property
-    def grid_import(self):
+    def grid_import(self) -> float | None:
         """Grid import from history data"""
         return self.history_data.get("grid_import")
 
     @property
-    def grid_export(self):
+    def grid_export(self) -> float | None:
         """Grid export from history data"""
         return self.history_data.get("grid_export")
 
     @property
-    def battery_charge(self):
+    def battery_charge(self) -> float | None:
         """Battery charge from history data"""
         return self.history_data.get("battery_charge")
 
     @property
-    def battery_discharge(self):
+    def battery_discharge(self) -> float | None:
         """Battery discharge from history data"""
         return self.history_data.get("battery_discharge")
 
     @property
-    def generated(self):
+    def generated(self) -> float | None:
         """Solar generation from history data"""
         return self.history_data.get("generated")
 
     @property
-    def charge_from_grid(self):
+    def charge_from_grid(self) -> bool | None:
         """Is charging from the grid enabled, None until it has been read"""
         if not self._connection.has_app_login:
             return None
         return self._extra_data.get("charge_from_grid")
 
     @property
-    def charge_target(self):
+    def charge_target(self) -> float | None:
         """Libbi charge target in kWh, None until it has been read"""
         if not self._connection.has_app_login:
             return None
         return scaled(self._extra_data.get("charge_target"), 1000)
 
     @property
-    def prefix(self):
+    def prefix(self) -> str:
         return "L"
 
-    def get_mode_description(self, mode: str):
+    def get_mode_description(self, mode: str | None) -> str:
         """Get the mode name as returned by myenergi API. E.g. Normal mode is BALANCE"""
         for name, config in LIBBI_MODE_CONFIG.items():
             if config["mode_name"] == mode:
@@ -225,7 +232,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
             self._warn_unknown_value("lmo", mode)
         return "???"
 
-    async def set_operating_mode(self, mode: str):
+    async def set_operating_mode(self, mode: str) -> bool:
         """Set operating mode"""
         config = LIBBI_MODE_CONFIG[mode.capitalize()]
         await self._send_command(
@@ -234,14 +241,14 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         self._data["lmo"] = config["mode_name"]
         return True
 
-    async def _app_write(self, url):
+    async def _app_write(self, url: str) -> None:
         """Send a change to the app API; raise if it refuses."""
         reply = await self._connection.put(url, oauth=True)
         # A refusal is HTTP 200 with status false
         if isinstance(reply, dict) and reply.get("status") is False:
             raise MyenergiException("APP_COMMAND_REFUSED")
 
-    async def set_charge_from_grid(self, charge_from_grid: bool):
+    async def set_charge_from_grid(self, charge_from_grid: bool) -> bool:
         """Set charge from grid. Returns False without an app login."""
         if not self._connection.has_app_login:
             return False
@@ -251,7 +258,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         self._extra_data["charge_from_grid"] = charge_from_grid
         return True
 
-    async def set_charge_target(self, charge_target: float):
+    async def set_charge_target(self, charge_target: float) -> bool:
         """Set charge target in Wh. Returns False without an app login."""
         charge_target = int(charge_target)
         if not self._connection.has_app_login:
@@ -262,7 +269,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         self._extra_data["charge_target"] = charge_target
         return True
 
-    def show(self, short_format=False):
+    def show(self, short_format: bool = False) -> str:
         """Returns a string with all data in human readable format"""
         ret = ""
         name = ""
