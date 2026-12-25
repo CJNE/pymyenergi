@@ -41,6 +41,18 @@ def test_serials_in_addresses_get_stand_ins():
     )
 
 
+def test_serials_in_account_paths_get_stand_ins():
+    """Libbi settings are read and written on paths that carry the serial."""
+    register_serials([12345678])
+
+    assert redact_query("/api/AccountAccess/12345678/LibbiChargeSetup") == (
+        "/api/AccountAccess/90000001/LibbiChargeSetup"
+    )
+    assert redact_query(
+        "/api/AccountAccess/12345678/TargetEnergy?targetEnergy=5000"
+    ) == ("/api/AccountAccess/90000001/TargetEnergy?targetEnergy=***")
+
+
 def test_a_serial_not_seen_in_a_refresh_is_hidden():
     """No digit of an unknown serial is shown."""
     assert redact_query("/cgi-jstatus-Z12345678") == "/cgi-jstatus-Z**redacted**"
