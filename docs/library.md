@@ -78,7 +78,7 @@ A device that is missing from a reply is kept, with its last values, and updated
 | `site_name`, `serial_number`, `firmware_version` | About the hub |
 | `power_grid` | Grid power in W. Positive is import, negative is export |
 | `power_generation`, `power_charging`, `power_battery` | Site power in W |
-| `consumption_home` | Generation + grid + battery - charging, in W |
+| `consumption_home` | Generation + grid + batteries - charging, in W. Batteries are the `AC Battery`, `Storage` and `Generation & Battery` clamps |
 | `voltage_grid`, `frequency_grid` | V and Hz |
 | `energy_imported`, `energy_exported`, `energy_generated`, `energy_green` | kWh over the history period, from the vhub device (otherwise the first one). `None` when that device could not be read for a new period |
 

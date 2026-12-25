@@ -13,8 +13,10 @@ from pymyenergi.exceptions import unexpected_response
 
 from . import CT_BATTERY
 from . import CT_GENERATION
+from . import CT_GENERATION_BATTERY
 from . import CT_GRID
 from . import CT_LOAD
+from . import CT_STORAGE
 from . import DEVICE_TYPES
 from . import EDDI
 from . import FREQUENCY_GRID
@@ -146,13 +148,18 @@ class MyenergiClient:
 
     @property
     def consumption_home(self) -> int | None:
-        """Home power: grid + generation + battery - charging, None without grid power"""
+        """Home power: grid + generation + batteries - charging, None without grid power
+
+        A hybrid inverter's solar and battery come in on one kind of clamp.
+        """
         if self.power_grid is None:
             return None
         return (
             self.power_grid
             + (self.power_generation or 0)
             + (self.power_battery or 0)
+            + (self._totals.get(CT_STORAGE) or 0)
+            + (self._totals.get(CT_GENERATION_BATTERY) or 0)
             - (self.power_charging or 0)
         )
 
