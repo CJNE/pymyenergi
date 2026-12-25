@@ -7,19 +7,27 @@ import json
 import logging
 import os
 import sys
+from argparse import Namespace
+from collections.abc import Iterable
 from getpass import getpass
 from pathlib import Path
+from typing import Any
 
+from pymyenergi.base_device import BaseDevice
 from pymyenergi.client import MyenergiClient
 from pymyenergi.client import device_factory
 from pymyenergi.connection import Connection
 from pymyenergi.eddi import BOOST_TARGETS
 from pymyenergi.eddi import EDDI_MODES
+from pymyenergi.eddi import Eddi
 from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import WrongAppCredentials
 from pymyenergi.exceptions import WrongCredentials
+from pymyenergi.hub import Hub
 from pymyenergi.libbi import LIBBI_MODES
+from pymyenergi.libbi import Libbi
 from pymyenergi.zappi import CHARGE_MODES
+from pymyenergi.zappi import Zappi
 
 from . import DEVICE_TYPES
 from . import EDDI
@@ -59,7 +67,7 @@ logging.basicConfig()
 logging.root.setLevel(logging.WARNING)
 
 
-async def tariff_command(hub, args):
+async def tariff_command(hub: Hub, args: Namespace) -> None:
     """`myenergi tariff show` and `myenergi tariff set <json>`"""
     if args.action == "set" and not args.arg:
         sys.exit("The new tariff must be specified, as JSON")
@@ -80,29 +88,30 @@ async def tariff_command(hub, args):
     print(json.dumps(tariff, indent=2))
 
 
-def print_json(data):
+def print_json(data: Any) -> None:
     """Print data as indented JSON"""
     print(json.dumps(data, indent=2))
 
 
-def one_of(names, args, what):
+def one_of(names: Iterable[str], args: Namespace, what: str) -> str:
     """The first argument in lower case. Exits unless it is one of `names`."""
     if not args.arg or args.arg[0].lower() not in [name.lower() for name in names]:
         sys.exit(f"{what} must be specified, one of {', '.join(names)}")
     return args.arg[0].lower()
 
 
-def number(args, message):
-    """The first argument if it is a whole number. Exits with `message` otherwise."""
-    if not args.arg or not args.arg[0].isnumeric():
+def number(args: Namespace, message: str, position: int = 0) -> int:
+    """An argument as a whole number. Exits with `message` if it is not one."""
+    if len(args.arg) <= position or not args.arg[position].isdecimal():
         sys.exit(message)
-    return args.arg[0]
+    return int(args.arg[position])
 
 
-async def device_action(device, args, has_app_login):
+async def device_action(device: Any, args: Namespace, has_app_login: bool) -> None:
     """Run `myenergi <zappi|eddi|harvi|libbi> <action>` on one device.
 
-    The argument parser only lets through the actions that a kind of device has.
+    The argument parser only lets through the actions that a kind of device has,
+    which is why `device` needs no narrower type.
     """
     if args.action == "show":
         if args.json:
@@ -117,11 +126,10 @@ async def device_action(device, args, has_app_login):
             for key, kwh in energy.items():
                 print(f"{key}: {kwh}kWh")
     elif args.action == "priority":
-        if not args.arg:
-            sys.exit("A priority must be specified, a number")
-        if not await device.set_priority(args.arg[0]):
+        priority = number(args, "A priority must be specified, a number")
+        if not await device.set_priority(priority):
             sys.exit("Could not set device priority")
-        print(f"Device priority was set to {args.arg[0]}")
+        print(f"Device priority was set to {priority}")
     elif args.action == "exportmargin":
         margin = number(args, "The export margin must be specified in W")
         if not await device.set_export_margin(margin):
@@ -137,7 +145,7 @@ async def device_action(device, args, has_app_login):
         await libbi_action(device, args)
 
 
-async def zappi_action(zappi, args):
+async def zappi_action(zappi: Zappi, args: Namespace) -> None:
     """The actions that only a Zappi has"""
     if args.action == "stop":
         await zappi.stop_charge()
@@ -148,22 +156,20 @@ async def zappi_action(zappi, args):
         await zappi.set_charge_mode(mode)
         print(f"Charging was set to {mode.capitalize()}")
     elif args.action == "mingreen":
-        if not args.arg:
-            sys.exit("A minimum green level must be provided")
-        await zappi.set_minimum_green_level(args.arg[0])
-        print(f"Minimum green level was set to {args.arg[0]}")
+        level = number(args, "A minimum green level must be provided, 0-100")
+        await zappi.set_minimum_green_level(level)
+        print(f"Minimum green level was set to {level}")
     elif args.action == "boost":
-        if not args.arg:
-            sys.exit("The boost amount must be specified, in kWh")
-        if not await zappi.start_boost(args.arg[0]):
+        amount = number(args, "The boost amount must be specified, in whole kWh")
+        if not await zappi.start_boost(amount):
             sys.exit("Could not start boost, charge mode must be Eco or Eco+")
-        print(f"Start boosting with {args.arg[0]}kWh")
+        print(f"Start boosting with {amount}kWh")
     elif args.action == "smart-boost":
+        missing = "The boost amount (kWh) and the time to complete by must be specified"
         if len(args.arg) < 2:
-            sys.exit(
-                "The boost amount (kWh) and the time to complete by must be specified"
-            )
-        amount, complete_by = args.arg[:2]
+            sys.exit(missing)
+        amount = number(args, "The boost amount must be specified, in whole kWh")
+        complete_by = args.arg[1]
         if not await zappi.start_smart_boost(amount, complete_by):
             sys.exit("Could not start smart boost, charge mode must be Eco or Eco+")
         print(f"Start smart boosting with {amount}kWh complete by {complete_by}")
@@ -175,7 +181,7 @@ async def zappi_action(zappi, args):
         print("Cancelled smart regs delay")
 
 
-async def eddi_action(eddi, args):
+async def eddi_action(eddi: Eddi, args: Namespace) -> None:
     """The actions that only an Eddi has"""
     if args.action == "mode":
         mode = one_of(EDDI_MODES, args, "A mode")
@@ -183,11 +189,10 @@ async def eddi_action(eddi, args):
         print(f"Operating mode was set to {mode.capitalize()}")
     elif args.action == "boost":
         target = one_of(BOOST_TARGETS, args, "A boost target and time")
-        if len(args.arg) < 2:
-            sys.exit("The boost time must be specified, in minutes")
-        if not await eddi.manual_boost(target, args.arg[1]):
+        minutes = number(args, "The boost time must be specified, in whole minutes", 1)
+        if not await eddi.manual_boost(target, minutes):
             sys.exit("Could not start boost")
-        print(f"Start boosting {target} for {args.arg[1]} minutes")
+        print(f"Start boosting {target} for {minutes} minutes")
     elif args.action == "heaterpriority":
         target = one_of(BOOST_TARGETS, args, "A priority target")
         if not await eddi.set_heater_priority(target):
@@ -195,7 +200,7 @@ async def eddi_action(eddi, args):
         print(f"Heater priority was set to {target}")
 
 
-async def libbi_action(libbi, args):
+async def libbi_action(libbi: Libbi, args: Namespace) -> None:
     """The actions that only a Libbi has"""
     if args.action == "mode":
         mode = one_of(LIBBI_MODES, args, "A mode")
@@ -208,12 +213,12 @@ async def libbi_action(libbi, args):
         print(f"Charge from grid was set to {allowed.capitalize()}")
     elif args.action == "chargetarget":
         target = number(args, "The charge target must be specified in Wh")
-        if not await libbi.set_charge_target(int(target)):
+        if not await libbi.set_charge_target(target):
             sys.exit("Could not set charge target, an app login is needed")
         print(f"Charge target was set to {target}Wh")
 
 
-def ask_app_login(args):
+def ask_app_login(args: Namespace) -> tuple[str, str]:
     """The app email and password, asked for when they are not given"""
     if args.skip_oauth:
         return "", ""
@@ -225,7 +230,9 @@ def ask_app_login(args):
     return email, args.app_password or getpass(prompt="App password: ")
 
 
-async def find_devices(client, conn, args):
+async def find_devices(
+    client: MyenergiClient, conn: Connection, args: Namespace
+) -> list[BaseDevice]:
     """The devices that `myenergi <kind> [-s serial]` is about, with their data"""
     if args.serial is None:
         return await client.get_devices(args.command)
@@ -236,7 +243,9 @@ async def find_devices(client, conn, args):
     return [device]
 
 
-async def run_command(client, conn, args, has_app_login):
+async def run_command(
+    client: MyenergiClient, conn: Connection, args: Namespace, has_app_login: bool
+) -> None:
     """Run the command that was asked for"""
     if args.command == "list":
         for device in await client.get_devices(args.kind):
@@ -253,7 +262,7 @@ async def run_command(client, conn, args, has_app_login):
             await device_action(device, args, has_app_login)
 
 
-async def main(args):
+async def main(args: Namespace) -> None:
     """Log in and run one command. Exits with a message when it fails."""
     # Before asking for a login, which the version does not need
     if args.version:
@@ -282,7 +291,7 @@ async def main(args):
         sys.exit(str(err))
 
 
-def cli():
+def cli() -> None:
     """Read the config file and the arguments, and run the command"""
     config = configparser.ConfigParser()
     config["hub"] = {"serial": "", "password": "", "app_password": "", "app_email": ""}

@@ -2,6 +2,8 @@
 """Exceptions of the library, and texts for logs without private data."""
 
 import re
+from collections.abc import Iterable
+from typing import Any
 
 _HTTP_ERRORS = {
     401: "UNAUTHORIZED",
@@ -23,43 +25,43 @@ class MyenergiException(Exception):
     neither is known. `message` is the text for it.
     """
 
-    code = None
+    code: int | str | None = None
 
-    def __init__(self, code=None, *args):
+    def __init__(self, code: int | str | None = None, *args: object) -> None:
         """Take the HTTP status or a text"""
         self.message = ""
         super().__init__(*args)
         if code is not None:
             self.code = code
             if isinstance(code, str):
-                self.message = self.code
+                self.message = code
                 return
             if code in _HTTP_ERRORS:
                 self.message = _HTTP_ERRORS[code]
             elif code > 299:
                 self.message = f"UNKNOWN_ERROR_{code}"
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.message or super().__str__() or type(self).__name__
 
 
 # Logs use the same stand-ins as ha-myenergi diagnostics: 90000001, 90000002, ...
 _FIRST_MOCK_SERIAL = 90000001
-_mock_serials = {}
+_mock_serials: dict[str, int] = {}
 
 
-def register_serials(serials):
+def register_serials(serials: Iterable[int | str]) -> None:
     """Give each serial its stand-in, numbered in order of the serials."""
     for serial in sorted(str(serial) for serial in serials):
         _mock_serials.setdefault(serial, _FIRST_MOCK_SERIAL + len(_mock_serials))
 
 
-def mask_serial(serial):
+def mask_serial(serial: int | str) -> str:
     """A serial number for logs: its stand-in, never a digit of the real one."""
     return str(_mock_serials.get(str(serial), "**redacted**"))
 
 
-def redact_query(url):
+def redact_query(url: str) -> str:
     """The url without serial numbers and query values (hub, invitation ids), for logs."""
     path, mark, query = url.partition("?")
     # For example /cgi-jstatus-Z12345678, /cgi-jlock-12345678-00000010 and
@@ -72,7 +74,7 @@ def redact_query(url):
     return path + mark + re.sub(r"=[^&]*", "=***", query)
 
 
-def unexpected_response(url, body):
+def unexpected_response(url: str, body: Any) -> MyenergiException:
     """Exception for an HTTP 200 answer whose body has the wrong shape, e.g. an API error object."""
     # Never put the reply's values in the message: account replies can hold
     # private data, and messages end up in logs

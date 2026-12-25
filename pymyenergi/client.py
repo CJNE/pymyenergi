@@ -1,6 +1,7 @@
 import logging
 from datetime import UTC
 from datetime import datetime
+from typing import Any
 
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
@@ -22,6 +23,7 @@ from . import HOUR
 from . import LIBBI
 from . import VOLTAGE_GRID
 from . import ZAPPI
+from .base_device import BaseDevice
 from .base_device import MeteredDevice
 from .base_device import add_power
 from .eddi import Eddi
@@ -33,7 +35,9 @@ from .zappi import Zappi
 _LOGGER = logging.getLogger(__name__)
 
 
-def device_factory(conn, kind, serial, data=None):
+def device_factory(
+    conn: Connection, kind: str, serial: int | str, data: dict[str, Any] | None = None
+) -> BaseDevice:
     """Create device instances"""
     if kind == ZAPPI:
         return Zappi(conn, serial, data)
@@ -49,39 +53,36 @@ def device_factory(conn, kind, serial, data=None):
 class MyenergiClient:
     """All devices of a myenergi hub, and the totals of the site."""
 
-    def __init__(
-        self,
-        connection: Connection,
-    ) -> None:
+    def __init__(self, connection: Connection) -> None:
         self._connection = connection
         self.hub = Hub(connection)
-        self.devices = {}
-        self._data = []
-        self._keys = None
-        self._totals = {}
-        self._history_totals = {}
+        self.devices: dict[int, BaseDevice] = {}
+        self._data: list[dict[str, Any]] = []
+        self._keys: dict[str, list[Any]] | None = None
+        self._totals: dict[str, Any] = {}
+        self._history_totals: dict[str, float | None] = {}
         self._firmware_version = ""
 
     @property
-    def site_name(self):
+    def site_name(self) -> str:
         """myenergi API site name"""
         return self.find_device_name("siteName", f"Hub_{self._connection.username}")
 
     @property
-    def serial_number(self):
+    def serial_number(self) -> str | None:
         """Hub serial number"""
         return self._connection.username
 
     @property
-    def firmware_version(self):
+    def firmware_version(self) -> str:
         """Hub firmware version"""
         return self._firmware_version
 
-    def _present_devices(self):
+    def _present_devices(self) -> list[BaseDevice]:
         """The devices with values recent enough to use in totals."""
         return [device for device in self.get_devices_sync() if not device.is_gone]
 
-    def _calculate_history_totals(self):
+    def _calculate_history_totals(self) -> None:
         """Take the site's energy from one device: each one reports the whole site"""
         devices = [d for d in self._present_devices() if isinstance(d, MeteredDevice)]
         self._history_totals = {}
@@ -93,7 +94,7 @@ class MyenergiClient:
             self._history_totals[key] = source.history_data.get(key)
         self._history_totals["green"] = source.history_data.get("device_green")
 
-    def _calculate_totals(self):
+    def _calculate_totals(self) -> None:
         """Calculate current data totals"""
         self._totals = {CT_GRID: None, CT_GENERATION: None}
         source = None
@@ -118,12 +119,12 @@ class MyenergiClient:
         if source.power_generated is not None:
             self._totals[CT_GENERATION] = source.power_generated
 
-    def get_power_totals(self):
+    def get_power_totals(self) -> dict[str, Any]:
         """Power per kind of clamp in W, and the grid voltage and frequency"""
         return self._totals
 
     @property
-    def consumption_home(self):
+    def consumption_home(self) -> int | None:
         """Home power: grid + generation + battery - charging, None without grid power"""
         if self.power_grid is None:
             return None
@@ -135,64 +136,64 @@ class MyenergiClient:
         )
 
     @property
-    def energy_imported(self):
+    def energy_imported(self) -> float | None:
         """Grid imported energy"""
         return self._history_totals.get("grid_import")
 
     @property
-    def energy_exported(self):
+    def energy_exported(self) -> float | None:
         """Grid exported energy"""
         return self._history_totals.get("grid_export")
 
     @property
-    def energy_generated(self):
+    def energy_generated(self) -> float | None:
         """Generated energy"""
         return self._history_totals.get("generated")
 
     @property
-    def energy_green(self):
+    def energy_green(self) -> float | None:
         """Green energy"""
         return self._history_totals.get("green")
 
     @property
-    def power_grid(self):
+    def power_grid(self) -> int | None:
         """Grid total power"""
         return self._totals.get(CT_GRID)
 
     @property
-    def frequency_grid(self):
+    def frequency_grid(self) -> float | None:
         """Grid frequency"""
         return self._totals.get(FREQUENCY_GRID)
 
     @property
-    def voltage_grid(self):
+    def voltage_grid(self) -> float | None:
         """Grid voltage"""
         return self._totals.get(VOLTAGE_GRID)
 
     @property
-    def power_generation(self):
+    def power_generation(self) -> int | None:
         """Generation total power"""
         return self._totals.get(CT_GENERATION)
 
     @property
-    def power_charging(self):
+    def power_charging(self) -> int | None:
         """Chargers total power"""
         return self._totals.get(CT_LOAD)
 
     @property
-    def power_battery(self):
+    def power_battery(self) -> int | None:
         """Battery total power"""
         return self._totals.get(CT_BATTERY)
 
-    def find_device_name(self, key, default_value):
+    def find_device_name(self, key: str, default_value: str) -> str:
         """Find device or site name"""
-        keys = next(iter(self._keys.values()), [])
+        keys = next(iter((self._keys or {}).values()), [])
         for item in keys:
             if isinstance(item, dict) and item.get("key") == key:
                 return item.get("val") or default_value
         return default_value
 
-    async def refresh(self):
+    async def refresh(self) -> None:
         """Refresh device data"""
         _LOGGER.debug("Refreshing data for all myenergi devices")
         data = await self.fetch_data()
@@ -221,9 +222,9 @@ class MyenergiClient:
         self._mark_missing(seen)
         self._calculate_totals()
 
-    async def _update_device(self, kind, device_data):
+    async def _update_device(self, kind: str, device_data: dict[str, Any]) -> None:
         """Put new data in a device; a serial seen for the first time gets a new one"""
-        serial = device_data.get("sno")
+        serial: Any = device_data.get("sno")
         device = self.devices.get(serial)
         if device is None:
             device = device_factory(self._connection, kind, serial, device_data)
@@ -243,7 +244,7 @@ class MyenergiClient:
 
         await device.refresh_extra()
 
-    def _mark_missing(self, seen):
+    def _mark_missing(self, seen: set[int]) -> None:
         """Note since when a device is left out, logging each change once."""
         for serial, device in self.devices.items():
             if serial in seen:
@@ -262,13 +263,15 @@ class MyenergiClient:
                 )
                 device.missing_since = datetime.now(UTC)
 
-    async def refresh_history_today(self):
+    async def refresh_history_today(self) -> None:
         """Refresh the energy since midnight UTC"""
         today = datetime.now(UTC)
         today = today.replace(hour=0, minute=0, second=0, microsecond=0)
         return await self.refresh_history(today, 24, HOUR)
 
-    async def refresh_history(self, from_date, how_long, resolution):
+    async def refresh_history(
+        self, from_date: datetime, how_long: int, resolution: str
+    ) -> None:
         """Refresh the energy history of every device but the Harvi, which has none.
 
         One failing device does not stop the others: its error is raised at the end.
@@ -289,7 +292,7 @@ class MyenergiClient:
         if first_error is not None:
             raise first_error
 
-    async def fetch_data(self):
+    async def fetch_data(self) -> dict[str, Any]:
         """Fetch data from myenergi"""
         keys = self._keys
         if keys is None:
@@ -307,17 +310,19 @@ class MyenergiClient:
             raise unexpected_response(url, devices)
         return {"devices": devices, "keys": keys}
 
-    async def get_devices(self, kind="all", refresh=True):
+    async def get_devices(
+        self, kind: str = "all", refresh: bool = True
+    ) -> list[BaseDevice]:
         """Fetch devices, all or of a specific kind"""
         if refresh or not self.devices:
             await self.refresh()
         return self.get_devices_sync(kind)
 
-    def get_devices_sync(self, kind="all"):
+    def get_devices_sync(self, kind: str = "all") -> list[BaseDevice]:
         """Return current devices"""
         return [d for d in self.devices.values() if kind in ("all", d.kind)]
 
-    async def show(self):
+    async def show(self) -> str:
         """Refresh everything and return an overview of the site as text"""
         devices = await self.get_devices()
         await self.refresh_history_today()

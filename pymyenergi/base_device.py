@@ -6,6 +6,7 @@ from collections.abc import Hashable
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
+from typing import Any
 
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
@@ -28,48 +29,50 @@ JOULES_PER_KWH = 3_600_000
 class CT:
     """A current transformer (CT) clamp"""
 
-    def __init__(self, name, value=0, phase=None) -> None:
+    def __init__(
+        self, name: str, value: int | None = 0, phase: int | None = None
+    ) -> None:
         self._name = name
         self._value = value
         self._phase = phase
 
     @property
-    def name(self):
+    def name(self) -> str:
         """Name of CT clamp"""
         return self._name
 
     @property
-    def name_as_key(self):
+    def name_as_key(self) -> str:
         """Snake case version of name"""
         return "ct_" + self._name.replace(" ", "_").lower()
 
     @property
-    def power(self):
+    def power(self) -> int | None:
         """Power reading of CT clamp in W, None if it was not sent"""
         return self._value
 
     @property
-    def phase(self):
+    def phase(self) -> int | None:
         """What phase the CT is assigned to"""
         return self._phase
 
     @property
-    def is_assigned(self):
+    def is_assigned(self) -> bool:
         """Is the CT assigned?"""
         return self.name != "None"
 
     @property
-    def is_generation(self):
+    def is_generation(self) -> bool:
         """Does the CT measure generation?"""
         return "generation" in self._name.lower()
 
     @property
-    def is_grid(self):
+    def is_grid(self) -> bool:
         """Does the CT measure the grid?"""
         return "grid" in self._name.lower()
 
 
-def name_at(names, code):
+def name_at(names: list[str], code: Any) -> str | None:
     """The name for a status code from the API, or None if the code is unknown."""
     if not isinstance(code, int):
         # Missing (None) or not a number
@@ -80,7 +83,7 @@ def name_at(names, code):
     return names[code]
 
 
-def add_power(total, power):
+def add_power(total: int | None, power: int | None) -> int | None:
     """Add a power reading to a total. A missing one (None) does not count as 0."""
     if power is None:
         return total
@@ -89,7 +92,7 @@ def add_power(total, power):
     return total + power
 
 
-def scaled(value, divisor):
+def scaled(value: float | None, divisor: int) -> float | None:
     """A number from the API in its normal unit, None if it was not sent."""
     if value is None:
         return None
@@ -101,21 +104,28 @@ class BaseDevice(ABC):
 
     _ct_count = 3
     # From when the energy in history_data counts, None until it has been read
-    history_start = None
+    history_start: datetime | None = None
 
-    def __init__(self, connection: Connection, serialno, data=None) -> None:
+    def __init__(
+        self,
+        connection: Connection,
+        serialno: int | str,
+        data: dict[str, Any] | None = None,
+    ) -> None:
         self._connection = connection
         self._serialno = serialno
         self._data = data or {}
-        self._name = None
-        self._warned_values = set()
+        self._name: str | None = None
+        self._warned_values: set[tuple[str, str]] = set()
         # Set while the hub's replies leave this device out: its data is old
-        self.missing_since = None
+        self.missing_since: datetime | None = None
         self.is_vhub_enabled = self._data.get("isVHubEnabled", False)
-        self.ct_groups = {}
+        self.ct_groups: dict[str, int | None] = {}
         self.refresh_ct_groups()
 
-    def _name_of(self, key, names, default=None):
+    def _name_of(
+        self, key: str, names: list[str] | dict[Any, str], default: Any = None
+    ) -> str | None:
         """The name in `names` (list or dict) for the value the API sends in `key`.
 
         `default` is used when the API leaves the key out. A value without a
@@ -131,7 +141,7 @@ class BaseDevice(ABC):
             self._warn_unknown_value(key, value)
         return name
 
-    def _warn_unknown_value(self, key, value):
+    def _warn_unknown_value(self, key: str, value: Any) -> None:
         """Warn when a value appears, not on every poll while it stays."""
         seen = (key, repr(value))
         if seen in self._warned_values:
@@ -147,7 +157,7 @@ class BaseDevice(ABC):
         )
 
     @property
-    def is_gone(self):
+    def is_gone(self) -> bool:
         """Whether it has been missing from the replies too long to use its values"""
         if self.missing_since is None:
             return False
@@ -155,15 +165,15 @@ class BaseDevice(ABC):
 
     @property
     @abstractmethod
-    def kind(self):
+    def kind(self) -> str:
         """What kind of device"""
 
     @property
     @abstractmethod
-    def prefix(self):
+    def prefix(self) -> str:
         """Device prefix used in api calls"""
 
-    def _create_ct(self, ct_number):
+    def _create_ct(self, ct_number: int) -> CT:
         """Create a CT from data"""
         return CT(
             self._data.get(f"ectt{ct_number}", "None"),
@@ -171,7 +181,7 @@ class BaseDevice(ABC):
             self._data.get(f"ect{ct_number}p"),
         )
 
-    async def _send_command(self, url):
+    async def _send_command(self, url: str) -> Any:
         """Send a command to the hub; raise if it refuses. Returns the reply."""
         reply = await self._connection.get(url)
         status = reply.get("status", 0) if isinstance(reply, dict) else 0
@@ -181,7 +191,7 @@ class BaseDevice(ABC):
             raise MyenergiException(f"COMMAND_REFUSED_{status}")
         return reply
 
-    async def fetch_data(self):
+    async def fetch_data(self) -> dict[str, Any]:
         """Fetch data from myenergi"""
         url = f"/cgi-jstatus-{self.prefix}{self._serialno}"
         response = await self._connection.get(url)
@@ -193,7 +203,7 @@ class BaseDevice(ABC):
             raise unexpected_response(url, response)
         return devices[0]
 
-    async def app_settings(self):
+    async def app_settings(self) -> Any:
         """The device's settings as the app reads them. Needs the app login.
 
         May hold PIN codes: never log it.
@@ -203,29 +213,38 @@ class BaseDevice(ABC):
             {"deviceSerialNo": str(self._serialno)},
         )
 
-    async def energy_today(self, raw_response=False):
+    async def energy_today(self, raw_response: bool = False) -> Any:
         """Energy since midnight UTC, see fetch_history_data"""
         today = datetime.now(UTC)
         today = today.replace(hour=0, minute=0, second=0, microsecond=0)
         return await self.history_energy_hours(today, 24, raw_response)
 
     async def history_energy_minutes(
-        self, date_from, how_long=1440, raw_response=False
-    ):
+        self,
+        date_from: datetime | None,
+        how_long: int = 1440,
+        raw_response: bool = False,
+    ) -> Any:
         """Energy over a number of minutes, see fetch_history_data"""
         if date_from is None:
             date_from = datetime.now(UTC) - timedelta(minutes=how_long)
         return await self.fetch_history_data(date_from, how_long, MINUTE, raw_response)
 
-    async def history_energy_hours(self, date_from, how_long=24, raw_response=False):
+    async def history_energy_hours(
+        self, date_from: datetime | None, how_long: int = 24, raw_response: bool = False
+    ) -> Any:
         """Energy over a number of hours, see fetch_history_data"""
         if date_from is None:
             date_from = datetime.now(UTC) - timedelta(hours=how_long)
         return await self.fetch_history_data(date_from, how_long, HOUR, raw_response)
 
     async def fetch_history_data(
-        self, date_from, how_long, resolution, raw_response=False
-    ):
+        self,
+        date_from: datetime,
+        how_long: int,
+        resolution: str,
+        raw_response: bool = False,
+    ) -> Any:
         """Energy in kWh over `how_long` minutes or hours from a UTC time.
 
         With raw_response the rows are returned as the hub sends them.
@@ -246,7 +265,7 @@ class BaseDevice(ABC):
         if raw_response:
             return rows
 
-        def total(*keys):
+        def total(*keys: str) -> float:
             """Total of these keys over all rows, in kWh"""
             joules = sum(row.get(key, 0) for row in rows for key in keys)
             return joules / JOULES_PER_KWH
@@ -280,62 +299,62 @@ class BaseDevice(ABC):
         return energy
 
     @property
-    def name(self):
+    def name(self) -> str | None:
         """Name of device"""
         return self._name
 
     @name.setter
-    def name(self, value):
+    def name(self, value: str | None) -> None:
         self._name = value
 
     @property
-    def serial_number(self):
+    def serial_number(self) -> int | None:
         """Serial Number"""
         return self._data.get("sno")
 
     @property
-    def firmware_version(self):
+    def firmware_version(self) -> str | None:
         """Firmware version"""
         return self._data.get("fwv")
 
     @property
-    def date(self):
+    def date(self) -> str | None:
         """Device date"""
         return self._data.get("dat")
 
     @property
-    def time(self):
+    def time(self) -> str | None:
         """Device time"""
         return self._data.get("tim")
 
     @property
-    def clamps(self):
+    def clamps(self) -> list[CT]:
         """All CT clamps of the device, also the ones that are not assigned"""
         return [self._create_ct(number) for number in range(1, self._ct_count + 1)]
 
     @property
-    def ct1(self):
+    def ct1(self) -> CT:
         """Current transformer 1"""
         return self._create_ct(1)
 
     @property
-    def ct2(self):
+    def ct2(self) -> CT:
         """Current transformer 2"""
         return self._create_ct(2)
 
     @property
-    def ct3(self):
+    def ct3(self) -> CT:
         """Current transformer 3"""
         return self._create_ct(3)
 
     @property
-    def ct_keys(self):
+    def ct_keys(self) -> dict[str, int]:
         """How many clamps there are of each kind, for example {"ct_grid": 3}"""
         return dict(Counter(ct.name_as_key for ct in self.clamps if ct.is_assigned))
 
-    def refresh_ct_groups(self):
+    def refresh_ct_groups(self) -> None:
         """Add up the power of the clamps of each kind"""
-        groups = {}
+        groups: dict[str, int | None] = {}
         for ct in self.clamps:
             if ct.is_assigned:
                 key = ct.name_as_key
@@ -343,12 +362,12 @@ class BaseDevice(ABC):
         self.ct_groups = groups
 
     @property
-    def data(self):
+    def data(self) -> dict[str, Any]:
         """All device data"""
         return self._data
 
     @data.setter
-    def data(self, value):
+    def data(self, value: dict[str, Any]) -> None:
         """Set all device data"""
         # Forget warned values that are gone, to warn again when they come back.
         # The old data counts too: a command may have replaced the value there.
@@ -361,28 +380,30 @@ class BaseDevice(ABC):
         self.is_vhub_enabled = value.get("isVHubEnabled", False)
         self.refresh_ct_groups()
 
-    async def refresh_history_data(self, from_date, how_long, resolution):
+    async def refresh_history_data(
+        self, from_date: datetime, how_long: int, resolution: str
+    ) -> None:
         """Refresh device history data"""
         self.history_data = await self.fetch_history_data(
             from_date, how_long, resolution
         )
         self.history_start = from_date
 
-    async def refresh(self):
+    async def refresh(self) -> None:
         """Refresh device data"""
         self.data = await self.fetch_data()
 
-    async def refresh_extra(self):  # noqa: B027  (optional, so not abstract)
+    async def refresh_extra(self) -> None:  # noqa: B027  (optional, so not abstract)
         """Read the settings that only the app has; the Zappi and Libbi have some"""
 
     @abstractmethod
-    def show(self, short_format=False):
+    def show(self, short_format: bool = False) -> str:
         """All data in human readable format, or only the name in short"""
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.kind} S/N: {self._serialno}"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"{self.kind}-{self._serialno}"
 
 
@@ -394,61 +415,66 @@ class MeteredDevice(BaseDevice):
 
     _ct_count = 6
 
-    def __init__(self, connection: Connection, serialno, data=None) -> None:
-        self.history_data = {}
+    def __init__(
+        self,
+        connection: Connection,
+        serialno: int | str,
+        data: dict[str, Any] | None = None,
+    ) -> None:
+        self.history_data: dict[str, float] = {}
         super().__init__(connection, serialno, data)
 
     @property
-    def ct4(self):
+    def ct4(self) -> CT:
         """Current transformer 4"""
         return self._create_ct(4)
 
     @property
-    def ct5(self):
+    def ct5(self) -> CT:
         """Current transformer 5"""
         return self._create_ct(5)
 
     @property
-    def ct6(self):
+    def ct6(self) -> CT:
         """Current transformer 6"""
         return self._create_ct(6)
 
     @property
-    def priority(self):
+    def priority(self) -> int | None:
         """Priority among the devices that take surplus power"""
         return self._data.get("pri")
 
     @property
-    def supply_frequency(self):
+    def supply_frequency(self) -> float | None:
         """Supply frequency in Hz"""
         return self._data.get("frq")
 
     @property
-    def supply_voltage(self):
+    def supply_voltage(self) -> float | None:
         """Supply voltage in V"""
         return scaled(self._data.get("vol"), 10)
 
     @property
-    def power_grid(self):
+    def power_grid(self) -> int | None:
         """Grid power in W"""
         return self._data.get("grd")
 
     @property
-    def power_generated(self):
+    def power_generated(self) -> int | None:
         """Generated power in W"""
         return self._data.get("gen")
 
     @property
-    def energy_total(self):
+    def energy_total(self) -> float | None:
         """Device total energy from history data"""
         return self.history_data.get("device_total")
 
     @property
-    def energy_green(self):
+    def energy_green(self) -> float | None:
         """Device green energy from history data"""
         return self.history_data.get("device_green")
 
-    def _show_clamps(self):
+    def _show_clamps(self) -> str:
         """The clamp lines of show(); CT4 to CT6 only when they are assigned"""
         return "".join(
             f"CT {number} {ct.name} {ct.power}W\n"
@@ -456,7 +482,7 @@ class MeteredDevice(BaseDevice):
             if number <= 3 or ct.is_assigned
         )
 
-    def _show_energy(self):
+    def _show_energy(self) -> str:
         """The energy lines of show(), only for history that was read"""
         return "".join(
             f"Energy {key} {self.history_data[key]}kWh\n"
@@ -464,7 +490,7 @@ class MeteredDevice(BaseDevice):
             if key in self.history_data
         )
 
-    async def set_priority(self, priority):
+    async def set_priority(self, priority: int) -> bool:
         """Set device priority"""
         await self._send_command(
             f"/cgi-set-priority-{self.prefix}{self._serialno}-{int(priority)}"

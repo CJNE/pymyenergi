@@ -1,6 +1,9 @@
 import asyncio
 import logging
+from collections.abc import Awaitable
+from collections.abc import Callable
 from time import monotonic
+from typing import Any
 
 from .base_device import BaseDevice
 from .connection import Connection
@@ -14,7 +17,7 @@ APP_SETTINGS_INTERVAL = 300
 APP_READ_TIMEOUT = 30
 
 
-def app_read_due(read_at):
+def app_read_due(read_at: float | None) -> bool:
     """Whether app settings last asked for at `read_at` should be asked for again."""
     return read_at is None or monotonic() - read_at >= APP_SETTINGS_INTERVAL
 
@@ -26,12 +29,12 @@ class AppRead:
     warned about once, until a read works again.
     """
 
-    def __init__(self, what):
+    def __init__(self, what: str) -> None:
         self._what = what
-        self._read_at = None
+        self._read_at: float | None = None
         self._has_failed = False
 
-    async def run(self, read):
+    async def run(self, read: Callable[[], Awaitable[None]]) -> bool:
         """Await `read()` if it is due. Returns False if it failed just now.
 
         A read that takes longer than APP_READ_TIMEOUT counts as failed.
@@ -60,13 +63,18 @@ class ExportMarginMixin(BaseDevice):
     app_password) on the connection.
     """
 
-    def __init__(self, connection: Connection, serialno, data=None) -> None:
+    def __init__(
+        self,
+        connection: Connection,
+        serialno: int | str,
+        data: dict[str, Any] | None = None,
+    ) -> None:
         # Settings read from the app; the hub does not send them
-        self._extra_data = {}
+        self._extra_data: dict[str, Any] = {}
         self._export_margin_read = AppRead("export margin")
         super().__init__(connection, serialno, data)
 
-    async def _refresh_export_margin(self):
+    async def _refresh_export_margin(self) -> None:
         """Read the export margin from the app, if there is an app login.
 
         Every poll calls this; see AppRead for how often the app is asked.
@@ -74,7 +82,7 @@ class ExportMarginMixin(BaseDevice):
         if self._connection.has_app_login:
             await self._export_margin_read.run(self._read_export_margin)
 
-    async def _read_export_margin(self):
+    async def _read_export_margin(self) -> None:
         settings = await self.app_settings()
         # A reply of the wrong type leaves the margin unknown
         if not isinstance(settings, dict):
@@ -85,7 +93,7 @@ class ExportMarginMixin(BaseDevice):
         self._extra_data["exportMargin"] = config.get("exportMargin")
 
     @property
-    def export_margin(self):
+    def export_margin(self) -> int | None:
         """Export margin in W, None unless app credentials are provided.
 
         A change made in the myenergi app shows within 5 minutes.
@@ -94,13 +102,13 @@ class ExportMarginMixin(BaseDevice):
             return None
         return self._extra_data.get("exportMargin")
 
-    def _show_export_margin(self):
+    def _show_export_margin(self) -> str:
         """The export margin line of show()"""
         if self.export_margin is None:
             return "Export margin: <unavailable>"
         return f"Export margin: {self.export_margin}W"
 
-    async def set_export_margin(self, margin):
+    async def set_export_margin(self, margin: int) -> bool:
         """Set export margin in W, 0-10000 in steps of 50. Requires app credentials"""
         margin = int(margin)
         if margin < 0 or margin > 10000 or margin % 50 != 0:

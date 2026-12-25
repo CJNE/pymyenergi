@@ -1,4 +1,4 @@
-from collections.abc import Hashable
+from typing import Any
 
 from pymyenergi.connection import Connection
 
@@ -103,55 +103,60 @@ PHASE_SETTING = {
 class Zappi(ExportMarginMixin, MeteredDevice):
     """A Zappi, a car charger."""
 
-    def __init__(self, connection: Connection, serialno, data=None) -> None:
-        self.boost_data = {}
+    def __init__(
+        self,
+        connection: Connection,
+        serialno: int | str,
+        data: dict[str, Any] | None = None,
+    ) -> None:
+        self.boost_data: Any = {}
         super().__init__(connection, serialno, data)
 
-    async def refresh(self):
+    async def refresh(self) -> None:
         """Refresh device data"""
         await super().refresh()
         self.boost_data = await self.fetch_boost_data()
 
-    async def refresh_extra(self):
+    async def refresh_extra(self) -> None:
         """Read the settings that only the app has, if there is an app login"""
         await self._refresh_export_margin()
 
-    async def fetch_boost_data(self):
+    async def fetch_boost_data(self) -> Any:
         """Read the boost timers"""
         return await self._connection.get(
             f"/cgi-boost-time-{self.prefix}{self._serialno}"
         )
 
     @property
-    def kind(self):
+    def kind(self) -> str:
         return ZAPPI
 
     @property
-    def prefix(self):
+    def prefix(self) -> str:
         return "Z"
 
     @property
-    def charge_mode(self):
+    def charge_mode(self) -> str | None:
         """Charge mode, one of Fast, Eco, Eco+ and Stopped"""
         return self._name_of("zmo", CHARGE_MODES)
 
     @property
-    def charge_added(self):
+    def charge_added(self) -> float | None:
         """Charge added this session in kWh"""
         return self._data.get("che")
 
     @property
-    def is_dst(self):
+    def is_dst(self) -> bool:
         """Is DST in use"""
         return self._data.get("dst") == 1
 
     @property
-    def status(self):
+    def status(self) -> str | None:
         """Current status, one of STA_STATUS"""
         return self._name_of("sta", STA_STATUS)
 
     @property
-    def app_status(self):
+    def app_status(self) -> str | None:
         """Status as the myenergi app shows it, None for a code it does not name
 
         More detailed than `status`, for example "Phase switching in progress".
@@ -166,7 +171,7 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         return self._name_of("zsh", ZSH_STATUS)
 
     @property
-    def active_boost(self):
+    def active_boost(self) -> str | None:
         """Running boost: Manual, Smart, Timer or "None"; None without boost flags"""
         flags = {"Manual": "bsm", "Smart": "bss", "Timer": "bst"}
         for boost, key in flags.items():
@@ -176,15 +181,15 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         return "None" if values and all(value == 0 for value in values) else None
 
     @property
-    def fault(self):
+    def fault(self) -> str | None:
         """Text of the current fault, None when there is no fault"""
         zsh = self._data.get("zsh")
-        if not isinstance(zsh, Hashable) or zsh not in ZSH_FAULTS:
+        if not isinstance(zsh, int) or zsh not in ZSH_FAULTS:
             return None
         return ZSH_STATUS[zsh]
 
     @property
-    def plugged_in(self):
+    def plugged_in(self) -> bool | None:
         """Is a vehicle plugged in, None on a fault or an unknown plug state"""
         # "U" has an empty name, a code without a name gives None
         if not self._name_of("pst", PLUG_STATES) or self._data["pst"] == "F":
@@ -192,22 +197,22 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         return self._data["pst"] != "A"
 
     @property
-    def is_charging(self):
+    def is_charging(self) -> bool | None:
         """Is the vehicle charging, in any charge mode or boost"""
         pst = self._data.get("pst")
         return None if pst is None else pst == "C2"
 
     @property
-    def plug_status(self):
+    def plug_status(self) -> str:
         """Plug status, one of PLUG_STATES, "" when it is unknown"""
         return self._name_of("pst", PLUG_STATES, "U") or ""
 
     @property
-    def l1_phase(self):
+    def l1_phase(self) -> int | None:
         """What phase L1 is connected to"""
         return self._data.get("pha")
 
-    def _lock_flag(self, bit):
+    def _lock_flag(self, bit: int) -> bool | None:
         """One flag of the lock settings, None if they were not sent"""
         flags = self._data.get("lck")
         if flags is None:
@@ -215,127 +220,128 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         return flags >> bit & 1 == 1
 
     @property
-    def locked(self):
+    def locked(self) -> bool | None:
         """Lock status"""
         return self._lock_flag(0)
 
     @property
-    def lock_when_pluggedin(self):
+    def lock_when_pluggedin(self) -> bool | None:
         """Lock when plugged in status"""
         return self._lock_flag(1)
 
     @property
-    def lock_when_unplugged(self):
+    def lock_when_unplugged(self) -> bool | None:
         """Lock when unplugged status"""
         return self._lock_flag(2)
 
     @property
-    def charge_when_locked(self):
+    def charge_when_locked(self) -> bool | None:
         """Charge when locked enabled"""
         return self._lock_flag(3)
 
     @property
-    def charge_session_allowed(self):
+    def charge_session_allowed(self) -> bool | None:
         """Allow charge override"""
         return self._lock_flag(4)
 
     @property
-    def minimum_green_level(self):
+    def minimum_green_level(self) -> int | None:
         """Minimum green level"""
         return self._data.get("mgl")
 
     @property
-    def smart_boost_start_hour(self):
+    def smart_boost_start_hour(self) -> int | None:
         """Smart boost starting at hour, None if the Zappi does not send it"""
         return self._data.get("sbh")
 
     @property
-    def smart_boost_start_minute(self):
+    def smart_boost_start_minute(self) -> int | None:
         """Smart boost starting at minute"""
         return self._data.get("sbm")
 
     @property
-    def smart_boost_amount(self):
+    def smart_boost_amount(self) -> int | None:
         """Smart boost amount of energy to add"""
         return self._data.get("sbk")
 
     @property
-    def energy_boost(self):
+    def energy_boost(self) -> float | None:
         """Device boosted energy from history data"""
         return self.history_data.get("device_boosted")
 
     @property
-    def boost_amount(self):
+    def boost_amount(self) -> int | None:
         """Boost amount of energy to add"""
         return self._data.get("tbk")
 
     # Raw values, some of unknown purpose; docs/api-fields.md has what is known
     @property
-    def bst(self):
+    def bst(self) -> int | None:
         return self._data.get("bst")
 
     @property
-    def bsm(self):
+    def bsm(self) -> int | None:
         """Boost mode maybe, turns 1 when manual boosting"""
         return self._data.get("bsm")
 
     @property
-    def bss(self):
+    def bss(self) -> int | None:
         return self._data.get("bss")
 
     @property
-    def tz(self):
+    def tz(self) -> Any:
         return self._data.get("tz")
 
     @property
-    def pwm(self):
+    def pwm(self) -> float | None:
         return scaled(self._data.get("pwm"), 100)
 
     @property
-    def zs(self):
+    def zs(self) -> int | None:
         return self._data.get("zs")
 
     @property
-    def rac(self):
+    def rac(self) -> int | None:
         return self._data.get("rac")
 
     @property
-    def rrac(self):
+    def rrac(self) -> int | None:
         return self._data.get("rrac")
 
     @property
-    def zsh(self):
+    def zsh(self) -> int | None:
         return self._data.get("zsh")
 
     @property
-    def zsl(self):
+    def zsl(self) -> int | None:
         return self._data.get("zsl")
 
     @property
-    def num_phases(self):
+    def num_phases(self) -> str:
         return self._name_of("phaseSetting", PHASES_STATES) or ""
 
     @property
-    def update_available(self):
+    def update_available(self) -> bool:
         return self._data.get("newBootloaderAvailable", False)
 
     @property
-    def rdc(self):
+    def rdc(self) -> int | None:
         return self._data.get("rdc")
 
     @property
-    def smartregs_charge_delay(self):
+    def smartregs_charge_delay(self) -> str:
         """Smart regs charge delay"""
-        if not isinstance(self.zsh, Hashable):
+        zsh = self._data.get("zsh")
+        if not isinstance(zsh, int):
             return "No Delay"
-        return ZSH_CHARGE_DELAY.get(self.zsh, "No Delay")
+        return ZSH_CHARGE_DELAY.get(zsh, "No Delay")
 
     @property
-    def being_tampered_with(self):
+    def being_tampered_with(self) -> bool:
         """Being tampered with (Is front cover removed)"""
         return self._data.get("beingTamperedWith", False)
 
-    def show(self, short_format=False):
+    def show(self, short_format: bool = False) -> str:
         """Returns a string with all data in human readable format"""
         name = ""
         ret = ""
@@ -394,38 +400,38 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         return ret
 
     @property
-    def is_zappi_3(self):
+    def is_zappi_3(self) -> bool:
         """Is this a Zappi 3, told by the product code starting its firmware version"""
         return str(self.firmware_version).startswith("5500S")
 
     @property
-    def charge_modes(self):
+    def charge_modes(self) -> list[str]:
         """The charge modes this Zappi has"""
         if self.is_zappi_3:
             return ["Fast", "Eco+"]
         return CHARGE_MODES[1:]
 
-    def _refuse_on_zappi_3(self):
+    def _refuse_on_zappi_3(self) -> None:
         """Raise for a command that a Zappi 3 accepts and then ignores"""
         if self.is_zappi_3:
             raise UnsupportedCommand("This device does not support this command")
 
-    async def _send_mode_command(self, values):
+    async def _send_mode_command(self, values: str) -> None:
         """Send a mode or boost command"""
         self._refuse_on_zappi_3()
         await self._send_command(f"/cgi-zappi-mode-Z{self._serialno}-{values}")
 
-    async def stop_charge(self):
+    async def stop_charge(self) -> bool:
         """Stop charge"""
         await self._send_mode_command("4-0-0-0000")
         return True
 
-    async def stop_boost(self):
+    async def stop_boost(self) -> bool:
         """Stop a running boost"""
         await self._send_mode_command("0-2-0-0000")
         return True
 
-    async def set_charge_mode(self, mode):
+    async def set_charge_mode(self, mode: str) -> bool:
         """Set charge mode, one of Fast, Eco, Eco+ or Stopped"""
         # CHARGE_MODES[0] is the placeholder "None", which is not a mode
         if mode.capitalize() not in CHARGE_MODES[1:]:
@@ -440,7 +446,7 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         self._data["zmo"] = mode_int
         return True
 
-    async def set_minimum_green_level(self, level):
+    async def set_minimum_green_level(self, level: int) -> bool:
         """Set minimum green level 0-100"""
         level = int(level)
         if not 0 <= level <= 100:
@@ -450,7 +456,7 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         self._data["mgl"] = level
         return True
 
-    async def set_phase_setting(self, phase):
+    async def set_phase_setting(self, phase: str) -> bool:
         """Set phase setting, can be set 1/3/auto"""
         phasesetting_int = PHASE_SETTING.get(phase)
         if phasesetting_int is None:
@@ -465,7 +471,7 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         self._data["phaseSetting"] = PHASES_STRINGS[phase]
         return True
 
-    async def start_boost(self, amount):
+    async def start_boost(self, amount: int) -> bool:
         """Start a manual boost of `amount` kWh. Returns False in another mode than Eco or Eco+."""
         # Before the mode check: changing mode would not make boost work
         self._refuse_on_zappi_3()
@@ -474,18 +480,18 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         await self._send_mode_command(f"0-10-{int(amount)}-0000")
         return True
 
-    async def start_smart_boost(self, amount, complete_by):
+    async def start_smart_boost(self, amount: int, complete_by: str) -> bool:
         """Start a smart boost of `amount` kWh, ready at `complete_by` ("HH:MM")"""
         time = complete_by.replace(":", "")
         await self._send_mode_command(f"0-11-{int(amount)}-{time}")
         return True
 
-    async def unlock(self):
+    async def unlock(self) -> bool:
         """Unlock the Zappi for this session"""
         await self._send_command(f"/cgi-jlock-{self._serialno}-00000010")
         return True
 
-    async def cancel_smartregs_charge_delay(self):
+    async def cancel_smartregs_charge_delay(self) -> bool:
         """Cancel smart regs charge delay"""
         await self._send_command(
             f"/cgi-cancel-smartregs-charge-delay-Z{self._serialno}"

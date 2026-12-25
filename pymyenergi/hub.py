@@ -1,32 +1,35 @@
 import json
 import logging
 import sys
+from datetime import date
+from typing import Any
 from urllib.parse import quote_plus
 
+from .connection import Connection
 from .exceptions import unexpected_response
 
 _LOGGER = logging.getLogger(__name__)
 
 
-def _content(reply, url):
+def _content(reply: Any, url: str) -> Any:
     """The content of an app reply; a reply without it (an error object) is an error."""
     if not isinstance(reply, dict) or "content" not in reply:
         raise unexpected_response(url, reply)
     return reply["content"]
 
 
-def _is_day(value):
+def _is_day(value: Any) -> bool:
     """A day of the week, 0 (Sunday) to 6. True and False are not days."""
     return type(value) is int and 0 <= value <= 6
 
 
-def _is_number(value):
+def _is_number(value: Any) -> bool:
     """A finite int or float. True, False, NaN and infinity are not numbers."""
     # NaN fails every comparison; infinity and huge whole numbers are too big
     return type(value) in (int, float) and abs(value) <= sys.float_info.max
 
 
-def _is_block(block):
+def _is_block(block: Any) -> bool:
     """Whether a tariff block from the server has everything we read from it."""
     if not isinstance(block, dict):
         return False
@@ -52,13 +55,13 @@ class Hub:
     on the connection.
     """
 
-    def __init__(self, connection) -> None:
+    def __init__(self, connection: Connection) -> None:
         self._connection = connection
-        self.energy_provider = None
+        self.energy_provider: dict[str, Any] | None = None
         self.energy_setup_id = None
-        self.energy_setup = None
+        self.energy_setup: list[dict[str, Any]] | None = None
 
-    async def refresh_tariff(self):
+    async def refresh_tariff(self) -> None:
         """Read the energy provider and tariff of the account's first hub."""
         if not self._connection.has_app_login:
             return
@@ -89,47 +92,49 @@ class Hub:
     # The methods below pass the app API's data through as it is, for callers
     # that handle the account and its tariffs themselves.
 
-    async def _read(self, url):
+    async def _read(self, url: str) -> Any:
         """The content of a reply of the account API"""
         reply = await self._connection.get(url, oauth=True)
         return _content(reply, url)
 
-    async def account_hubs(self):
+    async def account_hubs(self) -> list[dict[str, Any]]:
         """The account's hubs. Holds hubPassword and owner details: never log it."""
         content = await self._read("/api/AccountAccess/Hubs")
         return (content or {}).get("hubs") or []
 
-    async def hubs_and_devices(self):
+    async def hubs_and_devices(self) -> list[dict[str, Any]]:
         """The account's hubs with their devices, as the app lists them."""
         content = await self._read("/api/Product/UserHubsAndDevices")
         return (content or {}).get("hubs") or []
 
-    async def libbi_components(self, serial):
+    async def libbi_components(self, serial: int | str) -> dict[str, Any]:
         """The parts of a Libbi (serial number without the L), as the app reads them."""
         url = f"/api/AccountAccess/LibbiComponents?serialNo={serial}"
         return await self._read(url) or {}
 
-    async def locations(self):
+    async def locations(self) -> list[dict[str, Any]]:
         """The account's locations, each with address and energySetup."""
         return await self._read("/api/Location") or []
 
-    async def energy_providers(self, country_code="GB"):
+    async def energy_providers(self, country_code: str = "GB") -> list[dict[str, Any]]:
         """Every supplier and tariff on offer, one row per combination."""
         url = "/api/EnergySetup/GetEnergyProviders?countryCode="
         return await self._read(url + quote_plus(str(country_code))) or []
 
-    async def current_provider(self, hub_id):
+    async def current_provider(self, hub_id: int | str) -> dict[str, Any] | None:
         """The supplier and tariff set for a hub."""
         url = "/api/AccountAccess/Hubs/EnergyProvider?hubId="
         return await self._read(url + quote_plus(str(hub_id)))
 
-    async def price_schedules(self, hub_id):
+    async def price_schedules(self, hub_id: int | str) -> list[dict[str, Any]]:
         """The stored half-hourly price schedules; empty when none is set."""
         url = "/api/EnergySetup/GetDualTariffEnergyPrices?hubId="
         url += quote_plus(str(hub_id))
         return await self._read(url) or []
 
-    async def price_intervals(self, hub_id, day):
+    async def price_intervals(
+        self, hub_id: int | str, day: date | str
+    ) -> dict[str, Any]:
         """The half-hour prices of one day, also for a dynamic tariff.
 
         `day` is a date or a "YYYY-MM-DD" string. The reply is passed on as it
@@ -140,18 +145,18 @@ class Hub:
         url += quote_plus(str(hub_id)) + "&dateOfTariff=" + quote_plus(str(day))
         return await self._read(url) or {}
 
-    async def save_price_schedules(self, schedules):
+    async def save_price_schedules(self, schedules: list[dict[str, Any]]) -> Any:
         """Replace the whole stored price schedule and return the server's reply."""
         url = "/api/EnergySetup/SaveDualTariffEnergyPrices"
         return await self._connection.post(url, data=schedules, oauth=True)
 
-    async def save_location(self, address, energy_setup):
+    async def save_location(self, address: Any, energy_setup: Any) -> Any:
         """Save supplier and tariff of a location and return the server's reply."""
         url = "/api/Location"
         body = {"address": address, "energySetup": energy_setup}
         return await self._connection.put(url, data=body, oauth=True)
 
-    def show_tariff(self):
+    def show_tariff(self) -> str:
         """The energy provider and tariff in human readable format"""
         # return the tariff settings in a human readable format
         #
@@ -233,7 +238,7 @@ class Hub:
 
         return ret
 
-    async def get_tariff(self):
+    async def get_tariff(self) -> list[dict[str, Any]] | None:
         """Get tariff (price bands, slots)"""
         # Condense the raw energy_setup into a compact representation:
         # find the price that covers the most minutes per day-group, declare it as
@@ -248,7 +253,7 @@ class Hub:
             if not block.get("tariffs"):
                 continue
             # Tally total minutes covered by each price.
-            minutes_per_price = {}
+            minutes_per_price: dict[float, int] = {}
             for band in block.get("tariffs", []):
                 p = band["price"]
                 duration = band["toMinutes"] - band["fromMinutes"]
@@ -277,7 +282,7 @@ class Hub:
 
         return condensed or None
 
-    async def set_tariff(self, tariff):
+    async def set_tariff(self, tariff: str) -> bool:
         """Set tariff (price bands, slots)"""
         #  example tariff config
         #  [

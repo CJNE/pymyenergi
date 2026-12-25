@@ -1,6 +1,6 @@
 # Library
 
-pymyenergi is an async library built on [httpx](https://www.python-httpx.org). It needs Python 3.12 or newer and ships type information (`py.typed`), though not every method is annotated yet.
+pymyenergi is an async library built on [httpx](https://www.python-httpx.org). It needs Python 3.12 or newer and is fully typed (`py.typed`). Types of device values are what myenergi normally sends; most values it leaves out are `None`.
 
 | Class | Import from | Purpose |
 | --- | --- | --- |
@@ -146,6 +146,8 @@ The API has no energy history for a Harvi. `energy_total` and `energy_green` (Za
 | `unlock()` | Allow the current charge session |
 | `cancel_smartregs_charge_delay()` | Cancel the smart charging delay |
 | `set_export_margin(watts)` | 0 to 10000 in steps of 50. Needs the app login |
+
+Methods that take a number, also on the Eddi and Libbi, take an `int`. Convert text or a `float` before calling.
 
 A Zappi 3 [accepts some commands and ignores them](https://github.com/CJNE/ha-myenergi/issues/944). The library does not send those, and raises `UnsupportedCommand`: changing the mode, stopping, starting or stopping a boost or smart boost, and the phase setting. Asking for the mode it is already in succeeds. Controlling a Zappi 3 is not supported yet.
 
