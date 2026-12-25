@@ -349,6 +349,7 @@ Example: 24 is 8 + 16.
 
 | Code | Meaning | `command_status` |
 | --- | --- | --- |
+| 0 | A new command follows one that was still on its way. Seen on a Zappi for a few seconds; the meaning is derived from the timing | `Sending` |
 | 1 to 252 | The last command is on its way to the device. The number counts up; 50 has been seen | `Sending` |
 | 253 | The last command failed. In one test that took about 4 minutes | `Failed` |
 | 254 | The last command succeeded | `Done` |

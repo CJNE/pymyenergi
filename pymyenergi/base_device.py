@@ -30,8 +30,9 @@ MISSING_DEVICE_GRACE = timedelta(minutes=5)
 # The hub sends energy in joules (watt seconds)
 JOULES_PER_KWH = 3_600_000
 
-# The field cmt counts up from 1 while myenergi sends a command to the device
-COMMAND_STATUS = dict.fromkeys(range(1, 253), "Sending") | {253: "Failed", 254: "Done"}
+# The field cmt counts up while myenergi sends a command to the device. It is 0
+# for a moment when a new command follows one that is still being sent.
+COMMAND_STATUS = dict.fromkeys(range(253), "Sending") | {253: "Failed", 254: "Done"}
 NO_COMMAND = 255
 
 

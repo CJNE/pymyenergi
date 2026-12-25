@@ -11,6 +11,7 @@ from pymyenergi.zappi import Zappi
 @pytest.mark.parametrize(
     ("cmt", "status"),
     [
+        (0, "Sending"),
         (1, "Sending"),
         (50, "Sending"),
         (252, "Sending"),
@@ -31,7 +32,7 @@ def test_command_status_not_sent(data, caplog):
     assert caplog.text == ""
 
 
-@pytest.mark.parametrize("cmt", [0, 256, "busy"])
+@pytest.mark.parametrize("cmt", [-1, 256, "busy"])
 def test_unknown_command_status(cmt, caplog):
     """A code without a meaning is unknown, and logged so users can report it."""
     assert Zappi(None, 1, {"cmt": cmt}).command_status is None
