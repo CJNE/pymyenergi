@@ -220,6 +220,28 @@ For callers that handle the account themselves, these pass the app API's data th
 
 With several hubs on one account, the first one is used. You can also make `Hub(conn)` yourself.
 
+### Prices of a day
+
+`pymyenergi.tariff` turns the replies above into one list of half hours, for a fixed and a dynamic tariff:
+
+```python
+from zoneinfo import ZoneInfo
+from pymyenergi.tariff import prices_from_intervals, prices_from_schedules
+
+timezone = ZoneInfo("Europe/Amsterdam")
+schedules = await hub.price_schedules(hub_id)
+if schedules:
+    prices = prices_from_schedules(schedules, day, timezone)
+else:
+    reply = await hub.price_intervals(hub_id, day)
+    prices = prices_from_intervals(reply.get("energyPrices") or [], day, timezone)
+```
+
+Each price has a `start` and `end` with a timezone, and a `value` as myenergi sends it. A half hour without a price is left out. When the clock changes, the day has 46 or 50 half hours.
+
+> [!NOTE]
+> The times of myenergi have no timezone and are taken as local time. How a dynamic tariff looks on a day when the clock changes was not checked.
+
 ## Return values
 
 - A control method returns `True` when the command was sent. `False` means it was not carried out, for example without the app login.
