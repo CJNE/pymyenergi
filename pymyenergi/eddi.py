@@ -120,7 +120,7 @@ class Eddi(MeteredDevice):
         await self._send_command(f"/cgi-eddi-mode-E{self._serialno}-{mode_int}")
         if mode_int == MODE_STOPPED:
             self._data["sta"] = 6
-        elif self._data.get("sta") == 6:
+        elif self._int("sta") == 6:
             # No longer stopped: show Paused until the next refresh
             self._data["sta"] = 1
         return True

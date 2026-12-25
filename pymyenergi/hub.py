@@ -92,7 +92,7 @@ class Hub:
     # The methods below pass the app API's data through as it is, for callers
     # that handle the account and its tariffs themselves.
 
-    async def _read(self, url: str, shape: type = object) -> Any:
+    async def _read(self, url: str, shape: type) -> Any:
         """The content of a reply of the account API, None or of the given type"""
         reply = await self._connection.get(url, oauth=True)
         content = _content(reply, url)
@@ -100,33 +100,35 @@ class Hub:
             raise unexpected_response(url, reply)
         return content
 
-    async def account_hubs(self) -> list[dict[str, Any]]:
-        """The account's hubs. Holds hubPassword and owner details: never log it."""
-        url = "/api/AccountAccess/Hubs"
+    async def _read_hubs(self, url: str) -> list[dict[str, Any]]:
+        """The "hubs" list of a reply of the account API"""
         content = await self._read(url, dict)
         hubs = (content or {}).get("hubs") or []
         if not isinstance(hubs, list):
             raise unexpected_response(url, content)
         return hubs
 
+    async def account_hubs(self) -> list[dict[str, Any]]:
+        """The account's hubs. Holds hubPassword and owner details: never log it."""
+        return await self._read_hubs("/api/AccountAccess/Hubs")
+
     async def hubs_and_devices(self) -> list[dict[str, Any]]:
         """The account's hubs with their devices, as the app lists them."""
-        content = await self._read("/api/Product/UserHubsAndDevices")
-        return (content or {}).get("hubs") or []
+        return await self._read_hubs("/api/Product/UserHubsAndDevices")
 
     async def libbi_components(self, serial: int | str) -> dict[str, Any]:
         """The parts of a Libbi (serial number without the L), as the app reads them."""
         url = f"/api/AccountAccess/LibbiComponents?serialNo={serial}"
-        return await self._read(url) or {}
+        return await self._read(url, dict) or {}
 
     async def locations(self) -> list[dict[str, Any]]:
         """The account's locations, each with address and energySetup."""
-        return await self._read("/api/Location") or []
+        return await self._read("/api/Location", list) or []
 
     async def energy_providers(self, country_code: str = "GB") -> list[dict[str, Any]]:
         """Every supplier and tariff on offer, one row per combination."""
         url = "/api/EnergySetup/GetEnergyProviders?countryCode="
-        return await self._read(url + quote_plus(str(country_code))) or []
+        return await self._read(url + quote_plus(str(country_code)), list) or []
 
     async def current_provider(self, hub_id: int | str) -> dict[str, Any] | None:
         """The supplier and tariff set for a hub."""
