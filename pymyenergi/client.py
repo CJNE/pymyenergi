@@ -233,6 +233,8 @@ class MyenergiClient:
         )
         seen = set()
         for grp in self._data:
+            if not grp:
+                continue
             keys = list(grp.keys())
             key = keys[0]
             if len(keys) > 1 and keys[1] == "fwv":

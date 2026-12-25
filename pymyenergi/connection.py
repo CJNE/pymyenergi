@@ -99,6 +99,7 @@ class Connection:
         self.director_url = "https://director.myenergi.net"
         self.base_url = None
         # A client given by the caller is used as is; otherwise make one for this connection
+        self._owns_client = asyncClient is None
         self.asyncClient = httpx.AsyncClient() if asyncClient is None else asyncClient
         self.oauth_base_url = "https://myaccount.myenergi.com"
         self.trpc_base_url = _TRPC_BASE_URL
@@ -120,6 +121,11 @@ class Connection:
         self.invitation_id = ""
         self.hub_id = ""
         _LOGGER.debug("New connection created")
+
+    async def close(self):
+        """Close the HTTP client, unless the caller gave it."""
+        if self._owns_client:
+            await self.asyncClient.aclose()
 
     def _app_login(self):
         """Sign in with the app email and password. Blocks."""

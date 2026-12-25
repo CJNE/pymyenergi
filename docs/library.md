@@ -31,7 +31,7 @@ Connection(
 | `asyncClient` | Your own `httpx.AsyncClient`. Without it, the connection makes one |
 | `lazy_app_login` | Sign in to the app at the first app request (or `checkAndUpdateToken()`) instead of at creation |
 
-If you pass your own client, you close it. Otherwise close it when you are done: `await conn.asyncClient.aclose()`.
+If you pass your own client, you close it. Otherwise close it when you are done: `await conn.close()`.
 
 **With an app login, creating a `Connection` logs in at once and blocks.** In async code, run it in a thread:
 
