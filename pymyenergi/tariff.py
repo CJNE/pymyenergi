@@ -11,6 +11,9 @@ from datetime import time
 from datetime import timedelta
 from typing import NamedTuple
 
+from .hub import _is_block
+from .hub import _is_number
+
 HALF_HOUR = timedelta(minutes=30)
 
 
@@ -44,15 +47,15 @@ def prices_from_schedules(schedules, day, timezone):
     weekday = day.isoweekday() % 7
     bands = []
     for schedule in schedules:
-        if isinstance(schedule, dict) and weekday in (schedule.get("days") or []):
-            bands = schedule.get("tariffs") or []
+        if _is_block(schedule) and weekday in schedule["days"]:
+            bands = schedule["tariffs"]
             break
 
     def price_at(when):
         minute = when.hour * 60 + when.minute
         for band in bands:
-            if band.get("fromMinutes", 0) <= minute < band.get("toMinutes", 0):
-                return band.get("price")
+            if band["fromMinutes"] <= minute < band["toMinutes"]:
+                return band["price"]
         return None
 
     return _prices(day, timezone, price_at)
@@ -66,5 +69,7 @@ def prices_from_intervals(intervals, day, timezone):
             start = datetime.fromisoformat(interval["validFrom"])
         except (KeyError, TypeError, ValueError):
             continue
-        values[start.replace(tzinfo=None)] = interval.get("valueWithVAT")
+        value = interval.get("valueWithVAT")
+        if _is_number(value):
+            values[start.replace(tzinfo=None)] = value
     return _prices(day, timezone, values.get)

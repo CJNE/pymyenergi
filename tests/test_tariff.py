@@ -80,6 +80,9 @@ def test_schedule_without_the_day_has_no_prices():
         [{"days": [5]}],
         [{"days": [5], "tariffs": [{"fromMinutes": 0, "toMinutes": 1440}]}],
         [{"days": [5], "tariffs": [{"price": 7}]}],
+        [{"days": [5], "tariffs": [None]}],
+        [{"days": 5, "tariffs": NIGHT_AND_DAY}],
+        [{"days": [5], "tariffs": [{**NIGHT_AND_DAY[0], "price": "7"}]}],
     ],
 )
 def test_malformed_schedule_has_no_prices(schedules):
@@ -115,6 +118,7 @@ def test_dynamic_prices_of_another_day_are_left_out():
         {"validFrom": None, "valueWithVAT": 1.0},
         {"validFrom": "2026-12-25T00:30:00"},
         {"validFrom": "2026-12-25T00:30:00", "valueWithVAT": None},
+        {"validFrom": "2026-12-25T00:30:00", "valueWithVAT": "1.0"},
     ],
 )
 def test_malformed_dynamic_price_is_skipped(row):
