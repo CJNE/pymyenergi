@@ -1,6 +1,7 @@
 import logging
 
 from pymyenergi.connection import Connection
+from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import unexpected_response
 
 from . import LIBBI
@@ -253,12 +254,18 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         self._data["lmo"] = LIBBI_MODE_CONFIG[mode.capitalize()]["mode_name"]
         return True
 
+    async def _app_write(self, url):
+        """Send a change to the app API; raise if it refuses."""
+        reply = await self._connection.put(url, oauth=True)
+        # A refusal is HTTP 200 with status false
+        if isinstance(reply, dict) and reply.get("status") is False:
+            raise MyenergiException("APP_COMMAND_REFUSED")
+
     async def set_charge_from_grid(self, charge_from_grid: bool):
         """Set charge from grid"""
         if self._connection.app_email and self._connection.app_password:
-            await self._connection.put(
-                f"/api/AccountAccess/LibbiMode?chargeFromGrid={charge_from_grid}&serialNo={self._serialno}",
-                oauth=True,
+            await self._app_write(
+                f"/api/AccountAccess/LibbiMode?chargeFromGrid={charge_from_grid}&serialNo={self._serialno}"
             )
             self._extra_data["charge_from_grid"] = charge_from_grid
             return True
@@ -269,9 +276,8 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         """Set charge target"""
         charge_target = int(charge_target)
         if self._connection.app_email and self._connection.app_password:
-            await self._connection.put(
-                f"/api/AccountAccess/{self._serialno}/TargetEnergy?targetEnergy={charge_target}",
-                oauth=True,
+            await self._app_write(
+                f"/api/AccountAccess/{self._serialno}/TargetEnergy?targetEnergy={charge_target}"
             )
             self._extra_data["charge_target"] = charge_target
             return True
