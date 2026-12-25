@@ -119,7 +119,6 @@ Needs the app login.
 | `myenergi.myenergi_unlock` | `Zappi.unlock()` |
 | `myenergi.myenergi_eddi_boost` | `Eddi.manual_boost()` |
 | `myenergi.myenergi_libbi_charge_target` | `Libbi.set_charge_target()`, in Wh |
-| `myenergi.set_tariff_prices`, `myenergi.set_energy_tariff` | `Hub.save_price_schedules()`, `Hub.save_location()` |
 
 Example: boost with 5 kWh when a button is pressed.
 

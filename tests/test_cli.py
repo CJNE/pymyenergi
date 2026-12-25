@@ -119,13 +119,22 @@ async def test_export_margin_is_set_from_the_command_line(command, libbi, capsys
     assert "Export margin was set to 300W" in capsys.readouterr().out
 
 
+def test_the_tariff_can_only_be_shown(capsys):
+    """`myenergi tariff set` is gone; the tariff is changed in the myenergi app."""
+    with patch.object(sys, "argv", ["myenergi", "tariff", "set", "[]"]):
+        with pytest.raises(SystemExit) as exit_:
+            cli()
+
+    assert exit_.value.code == 2
+    assert "invalid choice: 'set'" in capsys.readouterr().err
+
+
 @pytest.fixture(name="hub")
 def hub_fixture():
     """The hub of a CLI run, with a tariff on the account."""
     hub = MagicMock()
     hub.refresh_tariff = AsyncMock()
     hub.get_tariff = AsyncMock(return_value=[{"days": [0], "default_price": 15}])
-    hub.set_tariff = AsyncMock(return_value=True)
     hub.energy_provider = {"energyProvider": "Octopus"}
     hub.show_tariff.return_value = "Provider: Octopus"
     client = MagicMock()
@@ -147,8 +156,8 @@ async def test_tariff_show_prints_the_tariff(hub, capsys):
 
 
 @pytest.mark.asyncio
-async def test_tariff_show_as_json_prints_what_set_accepts(hub, capsys):
-    """With --json the output is the tariff in the format `tariff set` takes."""
+async def test_tariff_show_as_json(hub, capsys):
+    """With --json the output is the tariff as JSON."""
     args = arguments("tariff", "show", serial=None)
     args.json = True
 
@@ -166,16 +175,6 @@ async def test_tariff_show_without_an_app_login_says_so(hub):
         await main(arguments("tariff", "show", serial=None))
 
     assert "app login" in str(exit_.value)
-
-
-@pytest.mark.asyncio
-async def test_tariff_set_saves_the_tariff(hub, capsys):
-    """`myenergi tariff set <json>` reads the current setup, then saves the new one."""
-    await main(arguments("tariff", "set", arg=["[]"], serial=None))
-
-    hub.refresh_tariff.assert_awaited_once()
-    hub.set_tariff.assert_awaited_once_with("[]")
-    assert "Tariff was updated" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

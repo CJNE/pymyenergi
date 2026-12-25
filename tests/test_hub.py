@@ -1,4 +1,3 @@
-import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -16,186 +15,6 @@ class MockConnection(FakeAppLogin):
     def __init__(self, app_email="user@example.com", app_password="password"):
         self.app_email = app_email
         self.app_password = app_password
-        self.post = AsyncMock(return_value={})
-
-
-async def test_set_tariff_accepts_all_days_once():
-    """Tariff should validate when all days are represented exactly once."""
-    conn = MockConnection()
-    hub = Hub(conn)
-    hub.energy_setup_id = "setup-1"
-    tariff = [
-        {
-            "default_price": 15.0,
-            "days": [0, 1, 2],
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-        {
-            "default_price": 15.0,
-            "days": [3, 4, 5, 6],
-            "bands": [{"from": 0, "to": 120, "price": 1.0}],
-        },
-    ]
-
-    assert await hub.set_tariff(json.dumps(tariff)) is True
-    conn.post.assert_awaited_once()
-
-
-async def test_set_tariff_rejects_missing_days():
-    """Tariff should fail validation when not all days are present."""
-    conn = MockConnection()
-    hub = Hub(conn)
-    hub.energy_setup_id = "setup-1"
-    tariff = [
-        {
-            "default_price": 15.0,
-            "days": [0, 1, 2],
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-    ]
-
-    assert await hub.set_tariff(json.dumps(tariff)) is False
-
-
-async def test_set_tariff_rejects_duplicate_days():
-    """Tariff should fail validation when a day appears more than once."""
-    conn = MockConnection()
-    hub = Hub(conn)
-    hub.energy_setup_id = "setup-1"
-    tariff = [
-        {
-            "default_price": 15.0,
-            "days": [0, 1, 2],
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-        {
-            "default_price": 15.0,
-            "days": [2, 3, 4, 5, 6],
-            "bands": [{"from": 0, "to": 120, "price": 1.0}],
-        },
-    ]
-
-    assert await hub.set_tariff(json.dumps(tariff)) is False
-
-
-async def test_set_tariff_translates_to_remote_api_format():
-    """Tariff bands should be translated to full-day remote API tariff slots."""
-    conn = MockConnection()
-    hub = Hub(conn)
-    hub.energy_setup_id = "setup-1"
-    hub.energy_setup_id = 12345
-    tariff = [
-        {
-            "default_price": 15.0,
-            "days": [0, 1, 2],
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-        {
-            "default_price": 15.0,
-            "days": [3, 4, 5, 6],
-            "bands": [{"from": 0, "to": 120, "price": 1.0}],
-        },
-    ]
-
-    ok = await hub.set_tariff(json.dumps(tariff))
-
-    assert ok is True
-    assert hub.energy_setup == [
-        {
-            "days": [0, 1, 2],
-            "tariffs": [
-                {"fromMinutes": 0, "toMinutes": 120, "price": 15.0},
-                {"fromMinutes": 120, "toMinutes": 300, "price": 1.0},
-                {"fromMinutes": 300, "toMinutes": 1440, "price": 15.0},
-            ],
-            "energySetupId": 12345,
-        },
-        {
-            "days": [3, 4, 5, 6],
-            "tariffs": [
-                {"fromMinutes": 0, "toMinutes": 120, "price": 1.0},
-                {"fromMinutes": 120, "toMinutes": 1440, "price": 15.0},
-            ],
-            "energySetupId": 12345,
-        },
-    ]
-    conn.post.assert_awaited_once_with(
-        "/api/EnergySetup/SaveDualTariffEnergyPrices",
-        data=hub.energy_setup,
-        oauth=True,
-    )
-
-
-async def test_set_tariff_requires_app_credentials():
-    """Tariff update should fail when app credentials are not configured."""
-    conn = MockConnection(app_email=None, app_password=None)
-    hub = Hub(conn)
-    hub.energy_setup_id = "setup-1"
-    tariff = [
-        {
-            "default_price": 15.0,
-            "days": [0, 1, 2],
-            "bands": [{"from": 120, "to": 300, "price": 1.0}],
-        },
-        {
-            "default_price": 15.0,
-            "days": [3, 4, 5, 6],
-            "bands": [{"from": 0, "to": 120, "price": 1.0}],
-        },
-    ]
-
-    assert await hub.set_tariff(json.dumps(tariff)) is False
-    conn.post.assert_not_awaited()
-
-
-async def test_set_tariff_no_default_price_with_full_coverage():
-    """Tariff without default_price should be accepted when bands cover the full day."""
-    conn = MockConnection()
-    hub = Hub(conn)
-    hub.energy_setup_id = "setup-1"
-    tariff = [
-        {
-            "days": [0, 1, 2],
-            "bands": [
-                {"from": 0, "to": 720, "price": 15.0},
-                {"from": 720, "to": 1440, "price": 1.0},
-            ],
-        },
-        {
-            "days": [3, 4, 5, 6],
-            "bands": [
-                {"from": 0, "to": 1440, "price": 5.0},
-            ],
-        },
-    ]
-
-    assert await hub.set_tariff(json.dumps(tariff)) is True
-    conn.post.assert_awaited_once()
-
-
-async def test_set_tariff_no_default_price_with_gap_fails():
-    """Tariff without default_price should fail when bands leave a gap."""
-    conn = MockConnection()
-    hub = Hub(conn)
-    hub.energy_setup_id = "setup-1"
-    tariff = [
-        {
-            "days": [0, 1, 2],
-            "bands": [
-                {"from": 0, "to": 720, "price": 15.0},
-                # gap: 720-1440 is not covered
-            ],
-        },
-        {
-            "days": [3, 4, 5, 6],
-            "bands": [
-                {"from": 0, "to": 1440, "price": 5.0},
-            ],
-        },
-    ]
-
-    assert await hub.set_tariff(json.dumps(tariff)) is False
-    conn.post.assert_not_awaited()
 
 
 async def test_get_tariff_condenses_to_default_price():
@@ -278,7 +97,6 @@ class ReadConnection(FakeAppLogin):
         self.hub_id = hub_id
         self.urls = []
         self.tariffs = tariffs
-        self.post = AsyncMock(return_value={})
         if tariffs is None:
             self.tariffs = [
                 {
@@ -358,17 +176,6 @@ async def test_refresh_clears_a_tariff_that_was_removed():
 
     assert hub.energy_setup is None
     assert hub.energy_setup_id is None
-
-
-async def test_set_tariff_without_a_tariff_on_the_account_is_refused():
-    """Saving needs the id of the existing tariff setup; without one nothing is sent."""
-    conn = ReadConnection(tariffs=[])
-    hub = Hub(conn)
-    await hub.refresh_tariff()
-    tariff = [{"days": [0, 1, 2, 3, 4, 5, 6], "default_price": 15, "bands": []}]
-
-    assert await hub.set_tariff(json.dumps(tariff)) is False
-    conn.post.assert_not_awaited()
 
 
 async def test_refresh_does_not_change_the_reply_it_was_given():
@@ -495,63 +302,6 @@ async def test_refresh_skips_a_malformed_tariff_block(block):
     assert hub.energy_setup is None
     assert await hub.get_tariff() is None
     assert "Days:" not in hub.show_tariff()
-
-
-@pytest.mark.parametrize(
-    "block",
-    [
-        {"days": [False, True, 2, 3, 4, 5, 6], "default_price": 15},
-        {"days": [0, 1, 2, 3, 4, 5, 6], "default_price": True},
-        {
-            "days": [0, 1, 2, 3, 4, 5, 6],
-            "default_price": 15,
-            "bands": [{"from": False, "to": 60, "price": 1}],
-        },
-        {
-            "days": [0, 1, 2, 3, 4, 5, 6],
-            "default_price": 15,
-            "bands": [{"from": 0, "to": 60, "price": True}],
-        },
-    ],
-)
-async def test_set_tariff_refuses_true_and_false_as_numbers(block):
-    """JSON true and false are not days, times or prices."""
-    conn = ReadConnection()
-    hub = Hub(conn)
-    await hub.refresh_tariff()
-
-    assert await hub.set_tariff(json.dumps([block])) is False
-    conn.post.assert_not_awaited()
-
-
-@pytest.mark.parametrize("price", ["NaN", "Infinity", "-Infinity"])
-@pytest.mark.parametrize(
-    "block",
-    [
-        '{"default_price": PRICE, "days": [0,1,2,3,4,5,6], "bands": []}',
-        '{"default_price": 1, "days": [0,1,2,3,4,5,6],'
-        ' "bands": [{"from": 0, "to": 30, "price": PRICE}]}',
-    ],
-)
-async def test_set_tariff_rejects_a_price_that_is_not_finite(block, price):
-    """Python reads NaN and Infinity from JSON, but they are not prices."""
-    conn = MockConnection()
-    hub = Hub(conn)
-    hub.energy_setup_id = "setup-1"
-
-    assert await hub.set_tariff(f"[{block.replace('PRICE', price)}]") is False
-    conn.post.assert_not_awaited()
-
-
-async def test_set_tariff_rejects_a_whole_number_too_big_for_a_float():
-    """A huge whole number is refused like infinity, without crashing the check."""
-    conn = MockConnection()
-    hub = Hub(conn)
-    hub.energy_setup_id = "setup-1"
-    tariff = [{"default_price": 10**1000, "days": [0, 1, 2, 3, 4, 5, 6], "bands": []}]
-
-    assert await hub.set_tariff(json.dumps(tariff)) is False
-    conn.post.assert_not_awaited()
 
 
 @pytest.mark.parametrize("price", [float("nan"), float("inf"), 10**1000])

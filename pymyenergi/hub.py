@@ -1,5 +1,3 @@
-import json
-import logging
 import sys
 from datetime import date
 from typing import Any
@@ -7,8 +5,6 @@ from urllib.parse import quote_plus
 
 from .connection import Connection
 from .exceptions import unexpected_response
-
-_LOGGER = logging.getLogger(__name__)
 
 
 def _content(reply: Any, url: str) -> Any:
@@ -51,7 +47,7 @@ def _is_block(block: Any) -> bool:
 class Hub:
     """The myenergi hub. It holds the energy provider and tariff.
 
-    Reading and setting them needs the app login (app_email and app_password)
+    Reading them needs the app login (app_email and app_password)
     on the connection.
     """
 
@@ -153,17 +149,6 @@ class Hub:
         url = "/api/EnergySetup/GetBestPriceIntervalsGraph?hubId="
         url += quote_plus(str(hub_id)) + "&dateOfTariff=" + quote_plus(str(day))
         return await self._read(url, dict) or {}
-
-    async def save_price_schedules(self, schedules: list[dict[str, Any]]) -> Any:
-        """Replace the whole stored price schedule and return the server's reply."""
-        url = "/api/EnergySetup/SaveDualTariffEnergyPrices"
-        return await self._connection.post(url, data=schedules, oauth=True)
-
-    async def save_location(self, address: Any, energy_setup: Any) -> Any:
-        """Save supplier and tariff of a location and return the server's reply."""
-        url = "/api/Location"
-        body = {"address": address, "energySetup": energy_setup}
-        return await self._connection.put(url, data=body, oauth=True)
 
     def show_tariff(self) -> str:
         """The energy provider and tariff in human readable format"""
@@ -290,175 +275,3 @@ class Hub:
             condensed.append(condensed_block)
 
         return condensed or None
-
-    async def set_tariff(self, tariff: str) -> bool:
-        """Set tariff (price bands, slots)"""
-        #  example tariff config
-        #  [
-        #    {
-        #      "default_price" : 15,
-        #      "days" : [
-        #        0,
-        #        1,
-        #        2
-        #      ],
-        #      "bands" : [
-        #        {
-        #          "from" : 120,
-        #          "to" : 300,
-        #          "price" : 1
-        #        }
-        #      ]
-        #   }
-        # ]
-        #
-        # Saving replaces the tariff setup of the account, which needs its id
-        if self.energy_setup_id is None:
-            _LOGGER.debug("No tariff setup on the account to update")
-            return False
-
-        # sanity checks first - is it actually a valid JSON
-        try:
-            js = json.loads(tariff)
-        except ValueError:
-            _LOGGER.debug("Invalid JSON format for tariff configuration")
-            return False
-
-        if not isinstance(js, list):
-            _LOGGER.debug(
-                "Invalid JSON format for tariff configuration: expected a list"
-            )
-            return False
-
-        # every day of the week must be in exactly one block
-        all_days = []
-        for tariff_block in js:
-            if not isinstance(tariff_block, dict):
-                return False
-            days = tariff_block.get("days")
-            if not isinstance(days, list) or not all(_is_day(day) for day in days):
-                return False
-            all_days.extend(days)
-        if sorted(all_days) != list(range(7)):
-            return False
-
-        _LOGGER.debug(
-            "All days are present and appear only once, proceeding with translation"
-        )
-
-        translated_tariff = []
-        for tariff_block in js:
-            default_price = tariff_block.get("default_price")
-            if default_price is not None and not _is_number(default_price):
-                _LOGGER.debug("Invalid default price, must be a number")
-                return False
-
-            bands = tariff_block.get("bands", [])
-            if not isinstance(bands, list):
-                _LOGGER.debug("Invalid bands, must be a list")
-                return False
-
-            explicit_bands = []
-            for band in bands:
-                if not isinstance(band, dict):
-                    _LOGGER.debug("Invalid band, must be a dictionary")
-                    return False
-
-                start = band.get("from")
-                end = band.get("to")
-                price = band.get("price")
-                if (
-                    type(start) is not int
-                    or type(end) is not int
-                    or start < 0
-                    or end > 1440
-                    or start >= end
-                    or (start % 30) != 0
-                    or (end % 30) != 0
-                    or not _is_number(price)
-                ):
-                    _LOGGER.debug(
-                        "Invalid band, must have valid 'from', 'to', and 'price' values"
-                    )
-                    return False
-
-                explicit_bands.append(
-                    {
-                        "fromMinutes": start,
-                        "toMinutes": end,
-                        "price": float(price),
-                    }
-                )
-
-            explicit_bands.sort(key=lambda b: b["fromMinutes"])
-            merged_bands = []
-            cursor = 0
-
-            for band in explicit_bands:
-                if band["fromMinutes"] < cursor:
-                    return False
-
-                if band["fromMinutes"] > cursor:
-                    if default_price is None:
-                        _LOGGER.debug(
-                            "Bands do not cover the full day and no default_price is set"
-                        )
-                        return False
-                    merged_bands.append(
-                        {
-                            "fromMinutes": cursor,
-                            "toMinutes": band["fromMinutes"],
-                            "price": float(default_price),
-                        }
-                    )
-
-                merged_bands.append(band)
-                cursor = band["toMinutes"]
-
-            if cursor < 1440:
-                if default_price is None:
-                    _LOGGER.debug(
-                        "Bands do not cover the full day and no default_price is set"
-                    )
-                    return False
-                merged_bands.append(
-                    {
-                        "fromMinutes": cursor,
-                        "toMinutes": 1440,
-                        "price": float(default_price),
-                    }
-                )
-
-            # Keep payload concise by merging adjacent slots with identical price.
-            compacted_bands = []
-            for band in merged_bands:
-                if (
-                    compacted_bands
-                    and compacted_bands[-1]["toMinutes"] == band["fromMinutes"]
-                    and compacted_bands[-1]["price"] == band["price"]
-                ):
-                    compacted_bands[-1]["toMinutes"] = band["toMinutes"]
-                else:
-                    compacted_bands.append(band)
-
-            translated_tariff.append(
-                {
-                    "days": tariff_block["days"],
-                    "tariffs": compacted_bands,
-                    "energySetupId": self.energy_setup_id,
-                }
-            )
-
-        if not self._connection.has_app_login:
-            return False
-
-        await self._connection.post(
-            "/api/EnergySetup/SaveDualTariffEnergyPrices",
-            data=translated_tariff,
-            oauth=True,
-        )
-
-        # Keep translated format in cache for future refresh/show calls.
-        self.energy_setup = translated_tariff
-
-        return True

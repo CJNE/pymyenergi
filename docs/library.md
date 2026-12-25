@@ -206,7 +206,6 @@ print(await client.hub.get_tariff())
 | `energy_provider` | The provider reply, with `energyProvider` and `tariffName` |
 | `energy_setup`, `energy_setup_id` | The raw tariff and its id. `None` when no tariff is set up |
 | `get_tariff()` | The tariff in the [Tariff format](cli.md#tariff-format), or `None` |
-| `set_tariff(json_text)` | Replace the whole tariff. Returns `False` if the text is not valid or there is no tariff yet |
 | `show_tariff()` | Provider and tariff as readable text |
 
 For callers that handle the account themselves, these pass the app API's data through unchanged. They need the app login:
@@ -221,8 +220,6 @@ For callers that handle the account themselves, these pass the app API's data th
 | `current_provider(hub_id)` | Supplier and tariff of a hub |
 | `price_schedules(hub_id)` | Stored price schedules |
 | `price_intervals(hub_id, day)` | Half-hour prices of a day, also for a dynamic tariff |
-| `save_price_schedules(schedules)` | Replace them; returns the server's reply |
-| `save_location(address, energy_setup)` | Save supplier and tariff; returns the server's reply |
 
 With several hubs on one account, the first one is used. You can also make `Hub(conn)` yourself.
 
