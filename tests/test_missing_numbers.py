@@ -4,6 +4,9 @@ History rows are different: there the API leaves out every zero, so a key that i
 missing from a row counts as 0.
 """
 
+from datetime import UTC
+from datetime import datetime
+
 import pytest
 
 from pymyenergi.client import MyenergiClient
@@ -99,7 +102,9 @@ def site(data):
     client = MyenergiClient(None)
     client.devices = {1: Zappi(None, 1, {"sno": 1, **data})}
     client._calculate_totals()
-    client._calculate_history_totals()
+    midnight = datetime(2026, 1, 5, tzinfo=UTC)
+    client.devices[1].history_start = midnight  # read, but without any value
+    client._calculate_history_totals(midnight)
     return client
 
 

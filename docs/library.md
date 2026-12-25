@@ -80,7 +80,7 @@ A device that is missing from a reply is kept, with its last values, and updated
 | `power_generation`, `power_charging`, `power_battery` | Site power in W |
 | `consumption_home` | Generation + grid + battery - charging, in W |
 | `voltage_grid`, `frequency_grid` | V and Hz |
-| `energy_imported`, `energy_exported`, `energy_generated`, `energy_green` | kWh over the history period |
+| `energy_imported`, `energy_exported`, `energy_generated`, `energy_green` | kWh over the history period, from the vhub device (otherwise the first one). `None` when that device could not be read for a new period |
 
 Grid and generation power are the values the device itself reports. Only when it reports none are the CT clamps added up.
 
