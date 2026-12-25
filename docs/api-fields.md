@@ -38,7 +38,7 @@ The Zappi, Eddi and Libbi also send:
 | Field | Unit | Meaning | Library |
 | --- | --- | --- | --- |
 | `sta` | | [Status](#status-sta) | `status` |
-| `cmt` | | [Result of the last command](#command-result-cmt) | |
+| `cmt` | | [Result of the last command](#command-result-cmt) | `command_status` |
 | `div` | W | Power the device uses. Negative when a Libbi discharges. The app shows less than 100 W as 0 | |
 | `che` | kWh | Energy this session | `charge_added` (Zappi), `consumed_session` |
 | `grd` | W | Grid power. Positive is import, negative is export | `power_grid` |
@@ -347,12 +347,14 @@ Example: 24 is 8 + 16.
 
 ### Command result (`cmt`)
 
-| Code | Meaning |
-| --- | --- |
-| 1 to 10 | The last command is being carried out |
-| 253 | The last command failed |
-| 254 | The last command succeeded |
-| 255 | No command received yet |
+| Code | Meaning | `command_status` |
+| --- | --- | --- |
+| 1 to 252 | The last command is on its way to the device. The number counts up; 50 has been seen | `Sending` |
+| 253 | The last command failed. In one test that took about 4 minutes | `Failed` |
+| 254 | The last command succeeded | `Done` |
+| 255 | No command received yet | `None` |
+
+After a new command the code can still be about the previous one for a while.
 
 ### Product codes (`productCode`)
 
