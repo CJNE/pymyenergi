@@ -7,6 +7,7 @@ from . import ZAPPI
 from .base_device import BaseDevice
 from .base_device import MeteredDeviceMixin
 from .base_device import SixClampsMixin
+from .base_device import scaled
 from .exceptions import UnsupportedCommand
 from .export_margin import ExportMarginMixin
 
@@ -141,7 +142,7 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     @property
     def charge_mode(self):
         """Charge mode, one of Fast, Eco, Eco+ and Stopped"""
-        return self._name_of("zmo", CHARGE_MODES, 0)
+        return self._name_of("zmo", CHARGE_MODES)
 
     @property
     def charge_added(self):
@@ -156,7 +157,7 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     @property
     def status(self):
         """Current status, one of Paused, Charging or Completed"""
-        return self._name_of("sta", STA_STATUS, 1)
+        return self._name_of("sta", STA_STATUS)
 
     @property
     def app_status(self):
@@ -213,42 +214,49 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     @property
     def priority(self):
         """Charger priority"""
-        return self._data.get("pri", 0)
+        return self._data.get("pri")
 
     @property
     def l1_phase(self):
         """What phase L1 is connected to"""
-        return self._data.get("pha", 0)
+        return self._data.get("pha")
+
+    def _lock_flag(self, bit):
+        """One flag of the lock settings, None if they were not sent"""
+        flags = self._data.get("lck")
+        if flags is None:
+            return None
+        return flags >> bit & 1 == 1
 
     @property
     def locked(self):
         """Lock status"""
-        return self._data.get("lck", 0) >> 0 & 1 == 1
+        return self._lock_flag(0)
 
     @property
     def lock_when_pluggedin(self):
         """Lock when plugged in status"""
-        return self._data.get("lck", 0) >> 1 & 1 == 1
+        return self._lock_flag(1)
 
     @property
     def lock_when_unplugged(self):
         """Lock when unplugged status"""
-        return self._data.get("lck", 0) >> 2 & 1 == 1
+        return self._lock_flag(2)
 
     @property
     def charge_when_locked(self):
         """Charge when locked enabled"""
-        return self._data.get("lck", 0) >> 3 & 1 == 1
+        return self._lock_flag(3)
 
     @property
     def charge_session_allowed(self):
         """Allow charge override"""
-        return self._data.get("lck", 0) >> 4 & 1 == 1
+        return self._lock_flag(4)
 
     @property
     def minimum_green_level(self):
         """Minimum green level"""
-        return self._data.get("mgl", -1)
+        return self._data.get("mgl")
 
     @property
     def smart_boost_start_hour(self):
@@ -305,7 +313,7 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     @property
     def pwm(self):
-        return self._data.get("pwm", 0) / 100
+        return scaled(self._data.get("pwm"), 100)
 
     @property
     def zs(self):
