@@ -9,7 +9,7 @@ _LOGGER = logging.getLogger(__name__)
 # Seconds between reads of app settings. They only change when someone changes them.
 APP_SETTINGS_INTERVAL = 300
 # Seconds a background read may take, retries included. The hub data waits for it.
-APP_READ_TIMEOUT = 10
+APP_READ_TIMEOUT = 30
 
 
 def app_read_due(read_at):
