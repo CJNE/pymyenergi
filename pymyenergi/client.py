@@ -1,7 +1,6 @@
 import logging
 from datetime import UTC
 from datetime import datetime
-from datetime import timedelta
 
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
@@ -31,9 +30,6 @@ from .libbi import Libbi
 from .zappi import Zappi
 
 _LOGGER = logging.getLogger(__name__)
-
-# A device may miss a reply; after this long its old values are left out of totals
-MISSING_DEVICE_GRACE = timedelta(minutes=5)
 
 
 def device_factory(conn, kind, serial, data=None):
@@ -82,12 +78,7 @@ class MyenergiClient:
 
     def _present_devices(self):
         """The devices with values recent enough to use in totals."""
-        gone_before = datetime.now(UTC) - MISSING_DEVICE_GRACE
-        return [
-            device
-            for device in self.get_devices_sync()
-            if device.missing_since is None or device.missing_since > gone_before
-        ]
+        return [device for device in self.get_devices_sync() if not device.is_gone]
 
     def _calculate_history_totals(self):
         """Calculate history data totals"""

@@ -12,7 +12,7 @@ def test_history_totals_fall_back_to_libbi():
         123: SimpleNamespace(
             kind=LIBBI,
             is_vhub_enabled=False,
-            missing_since=None,
+            is_gone=False,
             history_data={
                 "generated": 1.5,
                 "grid_import": 2.0,
