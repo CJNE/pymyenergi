@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 
 from pymyenergi.cli import main
+from pymyenergi.client import MyenergiClient
 from pymyenergi.eddi import Eddi
 from pymyenergi.hub import Hub
 from pymyenergi.libbi import Libbi
@@ -12,6 +13,7 @@ from pymyenergi.zappi import Zappi
 
 
 class Conn:
+    username = "10000000"
     app_email = None
     app_password = None
 
@@ -115,3 +117,40 @@ def test_libbi_inverter_size_is_a_power():
     libbi = Libbi(Conn(), 10000001, {"mic": 5000})
 
     assert "Inverter size: 5.0kW\n" in libbi.show()
+
+
+def test_tariff_view_copes_with_a_day_without_bands():
+    """An empty block still prints."""
+    hub = Hub(Conn())
+    hub.energy_setup = [{"days": [0], "tariffs": []}]
+
+    assert "Days: Sun" in hub.show_tariff()
+
+
+def test_tariff_view_stays_aligned_with_a_long_price():
+    """A price wider than the column must not push its row out of line."""
+    hub = Hub(Conn())
+    bands = [
+        {"fromMinutes": 0, "toMinutes": 720, "price": 7.5},
+        {"fromMinutes": 720, "toMinutes": 1440, "price": 27.55},
+    ]
+    hub.energy_setup = [{"days": [0], "tariffs": bands}]
+
+    lines = hub.show_tariff().splitlines()
+
+    table = [line for line in lines if "|" in line]
+    assert len({line.rindex("|") for line in table}) == 1
+
+
+@pytest.mark.asyncio
+async def test_overview_leaves_out_energy_that_was_not_read():
+    """A device without history, a gone one for example, prints no None."""
+    client = MyenergiClient(Conn())
+    client.devices = {1: Zappi(Conn(), 1, {"sno": 1, "ectt1": "Grid", "ectp1": 1})}
+    client.get_devices = AsyncMock(return_value=list(client.devices.values()))
+    client.refresh_history_today = AsyncMock()
+
+    out = await client.show()
+
+    assert "Zappi" in out
+    assert "NonekWh today" not in out.split("Devices:")[1]

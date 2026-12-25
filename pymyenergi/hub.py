@@ -191,17 +191,21 @@ class Hub:
             for day in tariff["days"]:
                 ret = ret + f"{day_names[day]} "
             ret = ret + "\n\n"
-            # visual representation of the timeslots
-            ret = ret + "     |            |        1 1 |1 1 1 1 1 1 |1 1 2 2 2 2\n"
-            ret = ret + "     |0 1 2 3 4 5 |6 7 8 9 0 1 |2 3 4 5 6 7 |8 9 0 1 2 3\n"
-            ret = ret + "=====+============+============+============+============\n"
-
             # first get the different price bands (and sort them)
             prices = []
             for band in tariff["tariffs"]:
                 if band["price"] not in prices:
                     prices.append(band["price"])
             prices.sort()
+
+            # visual representation of the timeslots, behind a column wide
+            # enough for the longest price
+            width = max([5] + [len(f"{p:g}p") for p in prices])
+            blank = " " * width
+            rule = "=" * width
+            ret = ret + f"{blank}|            |        1 1 |1 1 1 1 1 1 |1 1 2 2 2 2\n"
+            ret = ret + f"{blank}|0 1 2 3 4 5 |6 7 8 9 0 1 |2 3 4 5 6 7 |8 9 0 1 2 3\n"
+            ret = ret + f"{rule}+============+============+============+============\n"
 
             # pre-fill the price bands with 'off' values
             bands_visual = {}
@@ -226,7 +230,7 @@ class Hub:
             # finally print the various bands
             for p in prices:
                 formatted_price = f"{p:g}p"
-                formatted_price = formatted_price.center(5)
+                formatted_price = formatted_price.center(width)
                 ret = ret + f"{formatted_price}|{bands_visual[p]}\n"
 
             ret = ret + "\n"

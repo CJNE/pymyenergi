@@ -372,10 +372,11 @@ class MyenergiClient:
             out = out + f"\t{device.kind.capitalize()}: {device.name}"
             if device.is_vhub_enabled:
                 out = out + " (vhub)"
-            if device.kind != HARVI:
+            if device.kind != HARVI and device.energy_total is not None:
                 out = out + f"\t{device.energy_total}kWh today\n"
                 for key in device.ct_keys:
-                    out = out + f"\t{key} {device.history_data.get(key)}kWh today\n"
+                    if key in device.history_data:
+                        out = out + f"\t{key} {device.history_data[key]}kWh today\n"
                 out = out + "\n"
             else:
                 out = out + "\n\n"
