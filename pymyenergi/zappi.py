@@ -143,12 +143,12 @@ class Zappi(ExportMarginMixin, MeteredDevice):
     @property
     def charge_added(self) -> float | None:
         """Charge added this session in kWh"""
-        return self._data.get("che")
+        return self._float("che")
 
     @property
     def is_dst(self) -> bool:
         """Is DST in use"""
-        return self._data.get("dst") == 1
+        return self._int("dst") == 1
 
     @property
     def status(self) -> str | None:
@@ -161,12 +161,13 @@ class Zappi(ExportMarginMixin, MeteredDevice):
 
         More detailed than `status`, for example "Phase switching in progress".
         """
-        zsh = self._data.get("zsh")
+        zsh = self._int("zsh")
         if zsh == 6:
             if self.locked and not self.charge_session_allowed:
                 return "Zappi locked"
             return self._name_of("sta", STA_APP_STATUS) or "Waiting for EV"
-        if zsh is None:
+        # Not `zsh`: a code that was sent but is unusable must not read as "no code"
+        if self._data.get("zsh") is None:
             return self._name_of("sta", STA_APP_STATUS)
         return self._name_of("zsh", ZSH_STATUS)
 
@@ -175,16 +176,16 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         """Running boost: Manual, Smart, Timer or "None"; None without boost flags"""
         flags = {"Manual": "bsm", "Smart": "bss", "Timer": "bst"}
         for boost, key in flags.items():
-            if self._data.get(key) == 1:
+            if self._int(key) == 1:
                 return boost
-        values = [self._data[key] for key in flags.values() if key in self._data]
+        values = [self._int(key) for key in flags.values() if key in self._data]
         return "None" if values and all(value == 0 for value in values) else None
 
     @property
     def fault(self) -> str | None:
         """Text of the current fault, None when there is no fault"""
-        zsh = self._data.get("zsh")
-        if not isinstance(zsh, int) or zsh not in ZSH_FAULTS:
+        zsh = self._int("zsh")
+        if zsh is None or zsh not in ZSH_FAULTS:
             return None
         return ZSH_STATUS[zsh]
 
@@ -210,11 +211,11 @@ class Zappi(ExportMarginMixin, MeteredDevice):
     @property
     def l1_phase(self) -> int | None:
         """What phase L1 is connected to"""
-        return self._data.get("pha")
+        return self._int("pha")
 
     def _lock_flag(self, bit: int) -> bool | None:
         """One flag of the lock settings, None if they were not sent"""
-        flags = self._data.get("lck")
+        flags = self._int("lck")
         if flags is None:
             return None
         return flags >> bit & 1 == 1
@@ -247,22 +248,22 @@ class Zappi(ExportMarginMixin, MeteredDevice):
     @property
     def minimum_green_level(self) -> int | None:
         """Minimum green level"""
-        return self._data.get("mgl")
+        return self._int("mgl")
 
     @property
     def smart_boost_start_hour(self) -> int | None:
         """Smart boost starting at hour, None if the Zappi does not send it"""
-        return self._data.get("sbh")
+        return self._int("sbh")
 
     @property
     def smart_boost_start_minute(self) -> int | None:
         """Smart boost starting at minute"""
-        return self._data.get("sbm")
+        return self._int("sbm")
 
     @property
     def smart_boost_amount(self) -> int | None:
         """Smart boost amount of energy to add"""
-        return self._data.get("sbk")
+        return self._int("sbk")
 
     @property
     def energy_boost(self) -> float | None:
@@ -272,49 +273,49 @@ class Zappi(ExportMarginMixin, MeteredDevice):
     @property
     def boost_amount(self) -> int | None:
         """Boost amount of energy to add"""
-        return self._data.get("tbk")
+        return self._int("tbk")
 
     # Raw values, some of unknown purpose; docs/api-fields.md has what is known
     @property
     def bst(self) -> int | None:
-        return self._data.get("bst")
+        return self._int("bst")
 
     @property
     def bsm(self) -> int | None:
         """Boost mode maybe, turns 1 when manual boosting"""
-        return self._data.get("bsm")
+        return self._int("bsm")
 
     @property
     def bss(self) -> int | None:
-        return self._data.get("bss")
+        return self._int("bss")
 
     @property
-    def tz(self) -> Any:
-        return self._data.get("tz")
+    def tz(self) -> int | None:
+        return self._int("tz")
 
     @property
     def pwm(self) -> float | None:
-        return scaled(self._data.get("pwm"), 100)
+        return scaled(self._float("pwm"), 100)
 
     @property
     def zs(self) -> int | None:
-        return self._data.get("zs")
+        return self._int("zs")
 
     @property
     def rac(self) -> int | None:
-        return self._data.get("rac")
+        return self._int("rac")
 
     @property
     def rrac(self) -> int | None:
-        return self._data.get("rrac")
+        return self._int("rrac")
 
     @property
     def zsh(self) -> int | None:
-        return self._data.get("zsh")
+        return self._int("zsh")
 
     @property
     def zsl(self) -> int | None:
-        return self._data.get("zsl")
+        return self._int("zsl")
 
     @property
     def num_phases(self) -> str:
@@ -322,24 +323,24 @@ class Zappi(ExportMarginMixin, MeteredDevice):
 
     @property
     def update_available(self) -> bool:
-        return self._data.get("newBootloaderAvailable", False)
+        return self._bool("newBootloaderAvailable") or False
 
     @property
     def rdc(self) -> int | None:
-        return self._data.get("rdc")
+        return self._int("rdc")
 
     @property
     def smartregs_charge_delay(self) -> str:
         """Smart regs charge delay"""
-        zsh = self._data.get("zsh")
-        if not isinstance(zsh, int):
+        zsh = self._int("zsh")
+        if zsh is None:
             return "No Delay"
         return ZSH_CHARGE_DELAY.get(zsh, "No Delay")
 
     @property
     def being_tampered_with(self) -> bool:
         """Being tampered with (Is front cover removed)"""
-        return self._data.get("beingTamperedWith", False)
+        return self._bool("beingTamperedWith") or False
 
     def show(self, short_format: bool = False) -> str:
         """Returns a string with all data in human readable format"""

@@ -1,5 +1,3 @@
-from typing import Any
-
 from . import EDDI
 from .base_device import MeteredDevice
 from .base_device import scaled
@@ -33,17 +31,17 @@ class Eddi(MeteredDevice):
     @property
     def heater_priority(self) -> int | None:
         """Current heater priority"""
-        return self._data.get("hpri")
+        return self._int("hpri")
 
     @property
     def hsk(self) -> float | None:
         """Heatsink temperature"""
-        return scaled(self._data.get("hsk"), 10)
+        return scaled(self._float("hsk"), 10)
 
     @property
     def l1_phase(self) -> int | None:
         """What phase L1 is connected to"""
-        return self._data.get("pha")
+        return self._int("pha")
 
     @property
     def status(self) -> str | None:
@@ -53,13 +51,13 @@ class Eddi(MeteredDevice):
     @property
     def consumed_session(self) -> float | None:
         """Energy diverted this session kWh"""
-        return self._data.get("che")
+        return self._float("che")
 
     def _probe_temp(self, key: str) -> int:
         """Probe temperature, -1 if no probe is connected"""
-        temp = self._data.get(key, -1)
+        temp = self._int(key)
         # The Eddi sends 127 for a probe that is not plugged in
-        if temp == 127:
+        if temp is None or temp == 127:
             return -1
         return temp
 
@@ -76,43 +74,43 @@ class Eddi(MeteredDevice):
     @property
     def temp_name_1(self) -> str | None:
         """Name of heater 1"""
-        return self._data.get("ht1")
+        return self._str("ht1")
 
     @property
     def temp_name_2(self) -> str | None:
         """Name of heater 2"""
-        return self._data.get("ht2")
+        return self._str("ht2")
 
     @property
     def active_heater(self) -> int | None:
         """Active heater"""
-        return self._data.get("hno")
+        return self._int("hno")
 
     @property
     def remaining_boost_time(self) -> int:
         """For how much longer boost will be active in seconds"""
-        return self._data.get("rbt", 0)
+        return self._int("rbt") or 0
 
     @property
     def is_boosting(self) -> bool:
         """Is a manual boost running"""
-        return self._data.get("bsm", 0) == 1
+        return self._int("bsm") == 1
 
     # The meaning of the following properties is unknown, names might change
     @property
-    def r1a(self) -> Any:
+    def r1a(self) -> int | None:
         """r1a?"""
-        return self._data.get("r1a")
+        return self._int("r1a")
 
     @property
-    def r2a(self) -> Any:
+    def r2a(self) -> int | None:
         """r2a?"""
-        return self._data.get("r2a")
+        return self._int("r2a")
 
     @property
-    def r1b(self) -> Any:
+    def r1b(self) -> int | None:
         """r1b?"""
-        return self._data.get("r1b")
+        return self._int("r1b")
 
     async def set_operating_mode(self, mode: str) -> bool:
         """Stopped or normal mode"""
@@ -120,7 +118,7 @@ class Eddi(MeteredDevice):
         await self._send_command(f"/cgi-eddi-mode-E{self._serialno}-{mode_int}")
         if mode_int == MODE_STOPPED:
             self._data["sta"] = 6
-        elif self._data.get("sta") == 6:
+        elif self._int("sta") == 6:
             # No longer stopped: show Paused until the next refresh
             self._data["sta"] = 1
         return True

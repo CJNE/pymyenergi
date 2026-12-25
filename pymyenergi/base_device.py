@@ -2,6 +2,7 @@ import logging
 from abc import ABC
 from abc import abstractmethod
 from collections import Counter
+from collections.abc import Callable
 from collections.abc import Hashable
 from datetime import UTC
 from datetime import datetime
@@ -14,6 +15,10 @@ from pymyenergi.exceptions import unexpected_response
 
 from . import HOUR
 from . import MINUTE
+from .values import as_bool
+from .values import as_float
+from .values import as_int
+from .values import as_str
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -119,7 +124,7 @@ class BaseDevice(ABC):
         self._warned_values: set[tuple[str, str]] = set()
         # Set while the hub's replies leave this device out: its data is old
         self.missing_since: datetime | None = None
-        self.is_vhub_enabled = self._data.get("isVHubEnabled", False)
+        self.is_vhub_enabled = as_bool(self._data.get("isVHubEnabled")) or False
         self.ct_groups: dict[str, int | None] = {}
         self.refresh_ct_groups()
 
@@ -132,14 +137,42 @@ class BaseDevice(ABC):
         name is logged as a warning.
         """
         value = self._data.get(key, default)
+        # A code is a whole number, also when sent as text. True and False are not.
+        code = as_int(value)
+        if code is None and not isinstance(value, bool):
+            code = value
         if isinstance(names, list):
-            name = name_at(names, value)
+            name = name_at(names, code)
         else:
-            name = names.get(value) if isinstance(value, Hashable) else None
+            name = names.get(code) if isinstance(code, Hashable) else None
         # "Unkn0" and "Unkn2" in the status lists are placeholders, not names
         if value not in (None, "") and (name is None or name.startswith("Unkn")):
             self._warn_unknown_value(key, value)
         return name
+
+    def _typed[T](self, key: str, convert: Callable[[Any], T | None]) -> T | None:
+        """The value the API sends in `key`, converted to the type of `convert`.
+
+        None if it was not sent. One that cannot be converted is None too, and
+        is logged as a warning.
+        """
+        value = self._data.get(key)
+        result = convert(value)
+        if result is None and value not in (None, ""):
+            self._warn_unknown_value(key, value)
+        return result
+
+    def _int(self, key: str) -> int | None:
+        return self._typed(key, as_int)
+
+    def _float(self, key: str) -> float | None:
+        return self._typed(key, as_float)
+
+    def _str(self, key: str) -> str | None:
+        return self._typed(key, as_str)
+
+    def _bool(self, key: str) -> bool | None:
+        return self._typed(key, as_bool)
 
     def _warn_unknown_value(self, key: str, value: Any) -> None:
         """Warn when a value appears, not on every poll while it stays."""
@@ -175,10 +208,11 @@ class BaseDevice(ABC):
 
     def _create_ct(self, ct_number: int) -> CT:
         """Create a CT from data"""
+        name = self._str(f"ectt{ct_number}")
         return CT(
-            self._data.get(f"ectt{ct_number}", "None"),
-            self._data.get(f"ectp{ct_number}"),
-            self._data.get(f"ect{ct_number}p"),
+            "None" if name is None else name,
+            self._int(f"ectp{ct_number}"),
+            self._int(f"ect{ct_number}p"),
         )
 
     async def _send_command(self, url: str) -> Any:
@@ -310,22 +344,23 @@ class BaseDevice(ABC):
     @property
     def serial_number(self) -> int | None:
         """Serial Number"""
-        return self._data.get("sno")
+        # No warning for an odd one: a serial number is never logged
+        return as_int(self._data.get("sno"))
 
     @property
     def firmware_version(self) -> str | None:
         """Firmware version"""
-        return self._data.get("fwv")
+        return self._str("fwv")
 
     @property
     def date(self) -> str | None:
         """Device date"""
-        return self._data.get("dat")
+        return self._str("dat")
 
     @property
     def time(self) -> str | None:
         """Device time"""
-        return self._data.get("tim")
+        return self._str("tim")
 
     @property
     def clamps(self) -> list[CT]:
@@ -377,7 +412,7 @@ class BaseDevice(ABC):
             if repr(self._data.get(key)) == seen and repr(value.get(key)) == seen
         }
         self._data = value
-        self.is_vhub_enabled = value.get("isVHubEnabled", False)
+        self.is_vhub_enabled = as_bool(value.get("isVHubEnabled")) or False
         self.refresh_ct_groups()
 
     async def refresh_history_data(
@@ -442,27 +477,27 @@ class MeteredDevice(BaseDevice):
     @property
     def priority(self) -> int | None:
         """Priority among the devices that take surplus power"""
-        return self._data.get("pri")
+        return self._int("pri")
 
     @property
     def supply_frequency(self) -> float | None:
         """Supply frequency in Hz"""
-        return self._data.get("frq")
+        return self._float("frq")
 
     @property
     def supply_voltage(self) -> float | None:
         """Supply voltage in V"""
-        return scaled(self._data.get("vol"), 10)
+        return scaled(self._float("vol"), 10)
 
     @property
     def power_grid(self) -> int | None:
         """Grid power in W"""
-        return self._data.get("grd")
+        return self._int("grd")
 
     @property
     def power_generated(self) -> int | None:
         """Generated power in W"""
-        return self._data.get("gen")
+        return self._int("gen")
 
     @property
     def energy_total(self) -> float | None:

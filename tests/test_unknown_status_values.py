@@ -4,7 +4,7 @@ from pymyenergi.eddi import Eddi
 from pymyenergi.libbi import Libbi
 from pymyenergi.zappi import Zappi
 
-BAD_INDEXES = [None, 99, -1, "3"]
+BAD_INDEXES = [None, 99, -1, "x"]
 
 
 @pytest.mark.parametrize("zmo", BAD_INDEXES)
@@ -34,7 +34,7 @@ def test_known_values_map_and_missing_keys_are_none():
     assert Eddi(None, 1, {}).status is None
 
 
-@pytest.mark.parametrize("sta", [None, 3, 99, -1, "5"])
+@pytest.mark.parametrize("sta", [None, 3, 99, -1, "x"])
 def test_libbi_status_is_none_for_an_unknown_value(sta):
     """An unknown Libbi sta gives None, like the Zappi and Eddi, not the raw code."""
     assert Libbi({}, 1, {"sta": sta}).status is None
