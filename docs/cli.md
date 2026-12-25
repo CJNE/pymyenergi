@@ -174,7 +174,7 @@ myenergi libbi exportmargin 100
 ## Good to know
 
 - "Today" starts at midnight UTC, not local time.
-- `show` prints `None` on its `Energy` lines. Use `energy` for real values.
+- `show` has no energy of today. Use `energy` or `overview` for that.
 - `energy` prints kWh, but `--json energy` prints the raw rows in joules. See [Backend APIs](api.md#energy-history).
 - An action that fails exits with code 1, so scripts can check for it.
 - An action that succeeds was accepted by myenergi. Run `show` to see whether the device did it.
@@ -184,7 +184,7 @@ myenergi libbi exportmargin 100
 | Message | What to do |
 | --- | --- |
 | `Wrong username or password` | Check the hub serial number and API key. The API key is not your app password |
-| `APP_LOGIN_REFUSED` | The app email or password is wrong, or the app login needs attention. Correct it, or add `--skip-oauth` |
+| `Wrong app email or password` | The app email or password is wrong, or the app login needs attention. Correct it, or add `--skip-oauth` |
 | `an app login is needed` | Add `app_email` and `app_password` |
 | `COMMAND_REFUSED_...` | The hub refused the action. Check the serial number after `-s` |
 | `TimeoutException`, `CONNECTION_ERROR`, `DIRECTOR_UNREACHABLE` | Check your internet connection and whether the myenergi app works, then try again |

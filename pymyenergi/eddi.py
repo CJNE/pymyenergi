@@ -162,7 +162,7 @@ class Eddi(MeteredDevice):
         ret = ret + f"Eddi priority:   {self.priority}\n"
         ret = ret + f"Heater priority: {self.heater_priority}\n"
         if self.is_boosting:
-            ret = ret + f"Boosting, {self.remaining_boost_time} miuntes left\n"
+            ret = ret + f"Boosting, {self.remaining_boost_time} seconds left\n"
         ret = ret + self._show_clamps()
         if self.hsk is not None:
             ret = ret + f"Heatsink temperature: {self.hsk}C\n"

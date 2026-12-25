@@ -1,3 +1,5 @@
+"""The `myenergi` command."""
+
 import argparse
 import asyncio
 import configparser
@@ -6,6 +8,7 @@ import logging
 import os
 import sys
 from getpass import getpass
+from pathlib import Path
 
 from pymyenergi.client import MyenergiClient
 from pymyenergi.client import device_factory
@@ -13,15 +16,44 @@ from pymyenergi.connection import Connection
 from pymyenergi.eddi import BOOST_TARGETS
 from pymyenergi.eddi import EDDI_MODES
 from pymyenergi.exceptions import MyenergiException
-from pymyenergi.exceptions import UnsupportedCommand
+from pymyenergi.exceptions import WrongAppCredentials
 from pymyenergi.exceptions import WrongCredentials
 from pymyenergi.libbi import LIBBI_MODES
 from pymyenergi.zappi import CHARGE_MODES
 
+from . import DEVICE_TYPES
 from . import EDDI
 from . import HARVI
 from . import LIBBI
 from . import ZAPPI
+
+# The actions of each kind of device, handled in device_action
+DEVICE_ACTIONS = {
+    ZAPPI: [
+        "show",
+        "energy",
+        "stop",
+        "mode",
+        "boost",
+        "smart-boost",
+        "mingreen",
+        "exportmargin",
+        "priority",
+        "unlock",
+        "cancel-delay",
+    ],
+    EDDI: ["show", "energy", "mode", "boost", "heaterpriority", "priority"],
+    HARVI: ["show"],
+    LIBBI: [
+        "show",
+        "mode",
+        "priority",
+        "energy",
+        "chargefromgrid",
+        "chargetarget",
+        "exportmargin",
+    ],
+}
 
 logging.basicConfig()
 logging.root.setLevel(logging.WARNING)
@@ -48,194 +80,210 @@ async def tariff_command(hub, args):
     print(json.dumps(tariff, indent=2))
 
 
+def print_json(data):
+    """Print data as indented JSON"""
+    print(json.dumps(data, indent=2))
+
+
+def one_of(names, args, what):
+    """The first argument in lower case. Exits unless it is one of `names`."""
+    if not args.arg or args.arg[0].lower() not in [name.lower() for name in names]:
+        sys.exit(f"{what} must be specified, one of {', '.join(names)}")
+    return args.arg[0].lower()
+
+
+def number(args, message):
+    """The first argument if it is a whole number. Exits with `message` otherwise."""
+    if not args.arg or not args.arg[0].isnumeric():
+        sys.exit(message)
+    return args.arg[0]
+
+
+async def device_action(device, args, has_app_login):
+    """Run `myenergi <zappi|eddi|harvi|libbi> <action>` on one device.
+
+    The argument parser only lets through the actions that a kind of device has.
+    """
+    if args.action == "show":
+        if args.json:
+            print_json(device.data)
+        else:
+            print(device.show())
+    elif args.action == "energy":
+        energy = await device.energy_today(args.json)
+        if args.json:
+            print_json(energy)
+        else:
+            for key, kwh in energy.items():
+                print(f"{key}: {kwh}kWh")
+    elif args.action == "priority":
+        if not args.arg:
+            sys.exit("A priority must be specified, a number")
+        if not await device.set_priority(args.arg[0]):
+            sys.exit("Could not set device priority")
+        print(f"Device priority was set to {args.arg[0]}")
+    elif args.action == "exportmargin":
+        margin = number(args, "The export margin must be specified in W")
+        if not await device.set_export_margin(margin):
+            if not has_app_login:
+                sys.exit("App credentials are required to set the export margin")
+            sys.exit("Could not set the export margin, the app refused it")
+        print(f"Export margin was set to {margin}W")
+    elif args.command == ZAPPI:
+        await zappi_action(device, args)
+    elif args.command == EDDI:
+        await eddi_action(device, args)
+    elif args.command == LIBBI:
+        await libbi_action(device, args)
+
+
+async def zappi_action(zappi, args):
+    """The actions that only a Zappi has"""
+    if args.action == "stop":
+        await zappi.stop_charge()
+        print("Charging was stopped")
+    elif args.action == "mode":
+        # The first charge mode is the placeholder "None"
+        mode = one_of(CHARGE_MODES[1:], args, "A mode")
+        await zappi.set_charge_mode(mode)
+        print(f"Charging was set to {mode.capitalize()}")
+    elif args.action == "mingreen":
+        if not args.arg:
+            sys.exit("A minimum green level must be provided")
+        await zappi.set_minimum_green_level(args.arg[0])
+        print(f"Minimum green level was set to {args.arg[0]}")
+    elif args.action == "boost":
+        if not args.arg:
+            sys.exit("The boost amount must be specified, in kWh")
+        if not await zappi.start_boost(args.arg[0]):
+            sys.exit("Could not start boost, charge mode must be Eco or Eco+")
+        print(f"Start boosting with {args.arg[0]}kWh")
+    elif args.action == "smart-boost":
+        if len(args.arg) < 2:
+            sys.exit(
+                "The boost amount (kWh) and the time to complete by must be specified"
+            )
+        amount, complete_by = args.arg[:2]
+        if not await zappi.start_smart_boost(amount, complete_by):
+            sys.exit("Could not start smart boost, charge mode must be Eco or Eco+")
+        print(f"Start smart boosting with {amount}kWh complete by {complete_by}")
+    elif args.action == "unlock":
+        await zappi.unlock()
+        print("Charger was unlocked")
+    elif args.action == "cancel-delay":
+        await zappi.cancel_smartregs_charge_delay()
+        print("Cancelled smart regs delay")
+
+
+async def eddi_action(eddi, args):
+    """The actions that only an Eddi has"""
+    if args.action == "mode":
+        mode = one_of(EDDI_MODES, args, "A mode")
+        await eddi.set_operating_mode(mode)
+        print(f"Operating mode was set to {mode.capitalize()}")
+    elif args.action == "boost":
+        target = one_of(BOOST_TARGETS, args, "A boost target and time")
+        if len(args.arg) < 2:
+            sys.exit("The boost time must be specified, in minutes")
+        if not await eddi.manual_boost(target, args.arg[1]):
+            sys.exit("Could not start boost")
+        print(f"Start boosting {target} for {args.arg[1]} minutes")
+    elif args.action == "heaterpriority":
+        target = one_of(BOOST_TARGETS, args, "A priority target")
+        if not await eddi.set_heater_priority(target):
+            sys.exit("Could not set heater priority")
+        print(f"Heater priority was set to {target}")
+
+
+async def libbi_action(libbi, args):
+    """The actions that only a Libbi has"""
+    if args.action == "mode":
+        mode = one_of(LIBBI_MODES, args, "A mode")
+        await libbi.set_operating_mode(mode)
+        print(f"Operating mode was set to {mode.capitalize()}")
+    elif args.action == "chargefromgrid":
+        allowed = one_of(["true", "false"], args, "Charge from grid")
+        if not await libbi.set_charge_from_grid(allowed == "true"):
+            sys.exit("Could not set charge from grid, an app login is needed")
+        print(f"Charge from grid was set to {allowed.capitalize()}")
+    elif args.action == "chargetarget":
+        target = number(args, "The charge target must be specified in Wh")
+        if not await libbi.set_charge_target(int(target)):
+            sys.exit("Could not set charge target, an app login is needed")
+        print(f"Charge target was set to {target}Wh")
+
+
+def ask_app_login(args):
+    """The app email and password, asked for when they are not given"""
+    if args.skip_oauth:
+        return "", ""
+    email = args.app_email or input(
+        "App email (enter to skip; only needed for libbi, tariff and zappi export margin): "
+    )
+    if not email:
+        return "", ""
+    return email, args.app_password or getpass(prompt="App password: ")
+
+
+async def find_devices(client, conn, args):
+    """The devices that `myenergi <kind> [-s serial]` is about, with their data"""
+    if args.serial is None:
+        return await client.get_devices(args.command)
+    device = device_factory(conn, args.command, args.serial)
+    await device.refresh()
+    if args.action == "show" and not args.json:
+        await device.refresh_extra()
+    return [device]
+
+
+async def run_command(client, conn, args, has_app_login):
+    """Run the command that was asked for"""
+    if args.command == "list":
+        for device in await client.get_devices(args.kind):
+            if args.json:
+                print_json(device.data)
+            else:
+                print(device.show(True))
+    elif args.command == "overview":
+        print(await client.show())
+    elif args.command == "tariff":
+        await tariff_command(client.hub, args)
+    else:
+        for device in await find_devices(client, conn, args):
+            await device_action(device, args, has_app_login)
+
+
 async def main(args):
-    # handle --version first; no need to authenticate for this
+    """Log in and run one command. Exits with a message when it fails."""
+    # Before asking for a login, which the version does not need
     if args.version:
-        ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-        version_file = open(os.path.join(ROOT_DIR, "VERSION"))
-        version = version_file.read().strip()
-        print(version)
+        print(Path(__file__).with_name("VERSION").read_text().strip())
         sys.exit(0)
-    # no need to ask for a login if we don't know what to do
-    if args.command not in [ZAPPI, EDDI, HARVI, LIBBI, "list", "overview", "tariff"]:
-        sys.exit("Dont know what to do, type myenergi --help form available commands")
+    if args.command not in [*DEVICE_TYPES, "list", "overview", "tariff"]:
+        sys.exit("Dont know what to do, type myenergi --help for available commands")
     username = args.username or input("Please enter your hub serial number: ")
     password = args.password or getpass(prompt="Password (apikey): ")
-    if not args.skip_oauth:
-        app_email = args.app_email or input(
-            "App email (enter to skip; only needed for libbi, tariff and zappi export margin): "
-        )
-        if app_email:
-            app_password = args.app_password or getpass(prompt="App password: ")
-        else:
-            app_password = ""
-    else:
-        app_email = ""
-        app_password = ""
-    conn = Connection(username, password, app_password, app_email)
-    if app_email and app_password:
-        await conn.discoverLocations()
-        await conn.discoverHubs()
-    if args.debug:
-        logging.root.setLevel(logging.DEBUG)
-    client = MyenergiClient(conn)
+    app_email, app_password = ask_app_login(args)
+    has_app_login = bool(app_email and app_password)
     try:
-        if args.command == "list":
-            devices = await client.get_devices(args.kind)
-            for device in devices:
-                if args.json:
-                    print(json.dumps(device.data, indent=2))
-                else:
-                    print(device.show(True))
-        elif args.command == "overview":
-            out = await client.show()
-            print(out)
-        elif args.command == "tariff":
-            await tariff_command(client.hub, args)
-        else:
-            if args.serial is None:
-                devices = await client.get_devices(args.command)
-            else:
-                devices = [device_factory(conn, args.command, args.serial)]
-                await devices[0].refresh()
-                if (
-                    args.command in [ZAPPI, LIBBI]
-                    and args.action == "show"
-                    and not args.json
-                ):
-                    await devices[0].refresh_extra()
-            for device in devices:
-                if args.action == "show":
-                    if args.json:
-                        print(json.dumps(device.data, indent=2))
-                    else:
-                        print(device.show())
-                elif args.action == "energy":
-                    data = await device.energy_today(args.json)
-                    if args.json:
-                        print(json.dumps(data, indent=2))
-                    else:
-                        for key in data.keys():
-                            print(f"{key}: {data[key]}kWh")
-                elif args.action == "stop" and args.command == ZAPPI:
-                    await device.stop_charge()
-                    print("Charging was stopped")
-                elif args.action == "mode" and args.command == ZAPPI:
-                    if (
-                        len(args.arg) < 1
-                        or args.arg[0].capitalize() not in CHARGE_MODES[1:]
-                    ):
-                        modes = ", ".join(CHARGE_MODES[1:])
-                        sys.exit(f"A mode must be specified, one of {modes}")
-                    await device.set_charge_mode(args.arg[0])
-                    print(f"Charging was set to {args.arg[0].capitalize()}")
-                elif args.action == "mode" and args.command == EDDI:
-                    if len(args.arg) < 1 or args.arg[0].capitalize() not in EDDI_MODES:
-                        modes = ", ".join(EDDI_MODES)
-                        sys.exit(f"A mode must be specified, one of {modes}")
-                    await device.set_operating_mode(args.arg[0])
-                    print(f"Operating mode was set to {args.arg[0].capitalize()}")
-                elif args.action == "mode" and args.command == LIBBI:
-                    if len(args.arg) < 1 or args.arg[0].capitalize() not in LIBBI_MODES:
-                        modes = ", ".join(LIBBI_MODES)
-                        sys.exit(f"A mode must be specified, one of {modes}")
-                    await device.set_operating_mode(args.arg[0])
-                    print(f"Operating mode was set to {args.arg[0].capitalize()}")
-                elif args.action == "chargefromgrid" and args.command == LIBBI:
-                    if len(args.arg) < 1 or args.arg[0].capitalize() not in [
-                        "True",
-                        "False",
-                    ]:
-                        sys.exit("A mode must be specified, one of true or false")
-                    if not await device.set_charge_from_grid(
-                        args.arg[0].lower() == "true"
-                    ):
-                        sys.exit(
-                            "Could not set charge from grid, an app login is needed"
-                        )
-                    print(f"Charge from grid was set to {args.arg[0].capitalize()}")
-                elif args.action == "chargetarget" and args.command == LIBBI:
-                    if len(args.arg) < 1 or not args.arg[0].isnumeric():
-                        sys.exit("The charge target must be specified in Wh")
-                    if not await device.set_charge_target(int(args.arg[0])):
-                        sys.exit("Could not set charge target, an app login is needed")
-                    print(f"Charge target was set to {args.arg[0]}Wh")
-                elif args.action == "mingreen" and args.command == ZAPPI:
-                    if len(args.arg) < 1:
-                        sys.exit("A minimum green level must be provided")
-                    await device.set_minimum_green_level(args.arg[0])
-                    print(f"Minimum green level was set to {args.arg[0]}")
-                elif args.action == "exportmargin" and args.command in [ZAPPI, LIBBI]:
-                    if len(args.arg) < 1 or not args.arg[0].isnumeric():
-                        sys.exit("The export margin must be specified in W")
-                    ok = await device.set_export_margin(args.arg[0])
-                    if not ok:
-                        if not (app_email and app_password):
-                            sys.exit(
-                                "App credentials are required to set the export margin"
-                            )
-                        sys.exit("Could not set the export margin, the app refused it")
-                    print(f"Export margin was set to {args.arg[0]}W")
-                elif args.action == "boost" and args.command == ZAPPI:
-                    if len(args.arg) < 1:
-                        sys.exit("The boost amount must be specified, in kWh")
-                    if not await device.start_boost(args.arg[0]):
-                        sys.exit(
-                            "Could not start boost, charge mode must be Eco or Eco+"
-                        )
-                    print(f"Start boosting with {args.arg[0]}kWh")
-                elif args.action == "unlock" and args.command == ZAPPI:
-                    await device.unlock()
-                    print("Charger was unlocked")
-                elif args.action == "cancel-delay" and args.command == ZAPPI:
-                    await device.cancel_smartregs_charge_delay()
-                    print("Cancelled smart regs delay")
-                elif args.action == "boost" and args.command == EDDI:
-                    if len(args.arg) < 2 or args.arg[0] not in BOOST_TARGETS:
-                        targets = ", ".join(BOOST_TARGETS)
-                        sys.exit(
-                            f"A boost target and time must be specified, one of {targets}"
-                        )
-                    if not await device.manual_boost(args.arg[0], args.arg[1]):
-                        sys.exit("Could not start boost")
-                    print(f"Start boosting {args.arg[0]} for {args.arg[1]} minutes")
-                elif args.action == "priority" and args.command in [EDDI, ZAPPI, LIBBI]:
-                    if len(args.arg) < 1:
-                        sys.exit("A priority must be specified, a number")
-                    if not await device.set_priority(args.arg[0]):
-                        sys.exit("Could not set device priority")
-                    print(f"Device priority was set to {args.arg[0]}")
-                elif args.action == "heaterpriority" and args.command == EDDI:
-                    if len(args.arg) < 1 or args.arg[0] not in BOOST_TARGETS:
-                        targets = ", ".join(BOOST_TARGETS)
-                        sys.exit(
-                            f"A priority target must be specified, one of {targets}"
-                        )
-                    if not await device.set_heater_priority(args.arg[0]):
-                        sys.exit("Could not set heater priority")
-                    print(f"Heater priority was set to {args.arg[0]}")
-                elif args.action == "smart-boost" and args.command == ZAPPI:
-                    if len(args.arg) < 2:
-                        sys.exit(
-                            "The boost amount (kWh) and the time to complete by must be specified"
-                        )
-                    if not await device.start_smart_boost(args.arg[0], args.arg[1]):
-                        sys.exit(
-                            "Could not start smart boost, charge mode must be Eco or Eco+"
-                        )
-                    print(
-                        f"Start smart boosting with {args.arg[0]}kWh complete by {args.arg[1]}"
-                    )
+        conn = Connection(username, password, app_password, app_email)
+        if has_app_login:
+            await conn.discoverLocations()
+            await conn.discoverHubs()
+        if args.debug:
+            logging.root.setLevel(logging.DEBUG)
+        await run_command(MyenergiClient(conn), conn, args, has_app_login)
+    except WrongAppCredentials as err:
+        sys.exit(f"Wrong app email or password ({err})")
     except WrongCredentials:
         sys.exit("Wrong username or password")
-    except UnsupportedCommand as err:
-        sys.exit(err.message)
     except (MyenergiException, ValueError) as err:
         # A refused command or a wrong argument: one line, no traceback
         sys.exit(str(err))
 
 
 def cli():
+    """Read the config file and the arguments, and run the command"""
     config = configparser.ConfigParser()
     config["hub"] = {"serial": "", "password": "", "app_password": "", "app_email": ""}
     config.read([".myenergi.cfg", os.path.expanduser("~/.myenergi.cfg")])
@@ -274,61 +322,13 @@ def cli():
     subparser_list = subparsers.add_parser("list", help="list devices")
     subparser_list.add_argument("-k", "--kind", dest="kind", default="all")
     subparsers.add_parser("overview", help="show overview")
-    subparser_zappi = subparsers.add_parser(
-        ZAPPI, help="use zappi --help for available commands"
-    )
-    subparser_zappi.add_argument("-s", "--serial", dest="serial", default=None)
-    subparser_zappi.add_argument(
-        "action",
-        choices=[
-            "show",
-            "energy",
-            "stop",
-            "mode",
-            "boost",
-            "smart-boost",
-            "mingreen",
-            "exportmargin",
-            "priority",
-            "unlock",
-            "cancel-delay",
-        ],
-    )
-    subparser_zappi.add_argument("arg", nargs="*")
-    subparser_eddi = subparsers.add_parser(
-        EDDI, help="use eddi --help for available commands"
-    )
-    subparser_eddi.add_argument("-s", "--serial", dest="serial", default=None)
-    subparser_eddi.add_argument(
-        "action",
-        choices=["show", "energy", "mode", "boost", "heaterpriority", "priority"],
-    )
-    subparser_eddi.add_argument("arg", nargs="*")
-
-    subparser_harvi = subparsers.add_parser(
-        HARVI, help="use harvi --help for available commands"
-    )
-    subparser_harvi.add_argument("-s", "--serial", dest="serial", default=None)
-    subparser_harvi.add_argument("action", choices=["show"])
-    subparser_harvi.add_argument("arg", nargs="*")
-
-    subparser_libbi = subparsers.add_parser(
-        LIBBI, help="use libbi --help for available commands"
-    )
-    subparser_libbi.add_argument("-s", "--serial", dest="serial", default=None)
-    subparser_libbi.add_argument(
-        "action",
-        choices=[
-            "show",
-            "mode",
-            "priority",
-            "energy",
-            "chargefromgrid",
-            "chargetarget",
-            "exportmargin",
-        ],
-    )
-    subparser_libbi.add_argument("arg", nargs="*")
+    for kind, actions in DEVICE_ACTIONS.items():
+        subparser = subparsers.add_parser(
+            kind, help=f"use {kind} --help for available commands"
+        )
+        subparser.add_argument("-s", "--serial", dest="serial", default=None)
+        subparser.add_argument("action", choices=actions)
+        subparser.add_argument("arg", nargs="*")
 
     subparser_tariff = subparsers.add_parser(
         "tariff", help="use tariff --help for available commands"
