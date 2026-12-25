@@ -122,7 +122,7 @@ The Library column names the key in `history_data`, in kWh.
 | `gen` | Used by the generator itself, for example an inverter at night ? | |
 | `h1d`, `h2d`, `h3d` | Green energy used by the device. Includes grid energy when a Zappi charges in Fast mode | `device_green`, added up |
 | `h1b`, `h2b`, `h3b` | Boosted energy used by the device | `device_boosted`, added up |
-| `pect1` to `pect6`, `nect1` to `nect6` | Positive and negative energy of each CT clamp | `ct_<name>`, positive minus negative |
+| `pect1` to `pect6`, `nect1` to `nect6` | Positive and negative energy of each CT clamp | `ct_<name>`, positive minus negative. Sent per minute, not per hour (assumed from one hub and the app) |
 | `bcp1`, `bdp1` | Battery charge and discharge | `battery_charge`, `battery_discharge` |
 | `ivi1`, `ive1` | Inverter import and export | `inverter_import`, `inverter_export` |
 | `pvp1` | Solar energy | `pv_total`, only from minute data |
@@ -130,6 +130,8 @@ The Library column names the key in `history_data`, in kWh.
 | `frq` | Frequency in 0.01 Hz | |
 
 `device_total` is `device_green` plus `device_boosted`.
+
+When no row holds clamp fields, `ct_grid` is `grid_import` minus `grid_export`, and the other `ct_<name>` totals are `None`.
 
 ## Boost timer fields
 
