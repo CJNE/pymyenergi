@@ -95,3 +95,17 @@ async def test_malformed_history_row_raises_myenergi_exception(row):
 
     with pytest.raises(MyenergiException, match="Unexpected response"):
         await zappi.refresh_history_data(datetime.now(UTC), 24, HOUR)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("zappis", [{"status": -14}, [1], [{"sno": 1}, "x"], None])
+async def test_a_device_list_of_another_shape_is_an_error(zappis):
+    """A group that does not hold a list of objects is refused, and adds no device."""
+    status = [{"eddi": [{"sno": 2}]}, {"zappi": zappis}]
+    conn = FakeConnection({"/cgi-get-app-key-": KEYS, "/cgi-jstatus-": status})
+    client = MyenergiClient(conn)
+
+    with pytest.raises(MyenergiException, match="Unexpected response from"):
+        await client.refresh()
+
+    assert client.devices == {}
