@@ -42,7 +42,7 @@ class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     @property
     def heater_priority(self):
         """Current heater priority"""
-        return self._data.get("hpri", 1)
+        return self._data.get("hpri")
 
     @property
     def hsk(self):
@@ -55,12 +55,12 @@ class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     @property
     def l1_phase(self):
         """What phase L1 is connected to"""
-        return self._data.get("pha", 0)
+        return self._data.get("pha")
 
     @property
     def status(self):
         """Current status, one of Paused, Charging or Completed"""
-        return self._name_of("sta", STATES, 1)
+        return self._name_of("sta", STATES)
 
     @property
     def consumed_session(self):

@@ -156,12 +156,12 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     def status(self):
         """Get current known status"""
         # Unknown code: None, like the Zappi and Eddi
-        return self._name_of("sta", STATES, 1)
+        return self._name_of("sta", STATES)
 
     @property
     def local_mode(self):
         """Get current known status"""
-        return self._data.get("lmo", 1)
+        return self._data.get("lmo")
 
     @property
     def consumed_session(self):

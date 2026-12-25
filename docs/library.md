@@ -246,7 +246,7 @@ Each price has a `start` and `end` with their UTC offset, and a `value` as myene
 
 - A control method returns `True` when the command was sent. `False` means it was not carried out, for example without the app login.
 - `True` does not confirm that the device acted. Refresh to see the result.
-- A reading the API did not send is `None`. A few older properties return -1, 0 or an empty text instead, such as `minimum_green_level`. Power is 0 only when the API sent 0.
+- A reading the API did not send is `None`. A few return an empty text or -1 where it means "none", such as `plug_status` and the Eddi temperature probes. Power is 0 only when the API sent 0.
 - A status or charge mode the library does not know is `None` too. The library logs a warning with the raw value once, each time it appears. Please report it, so it can get a name.
 
 ## Errors
