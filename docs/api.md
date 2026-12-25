@@ -251,8 +251,8 @@ Replies are wrapped in `content`:
 | `GET /api/AccountAccess/Hubs/EnergyProvider?hubId=<hubId>` | Energy provider and tariff name | Yes |
 | `GET /api/EnergySetup/GetDualTariffEnergyPrices?hubId=<hubId>` | Tariff prices; empty when none are stored, as for a dynamic tariff | Yes |
 | `GET /api/EnergySetup/GetEnergyProviders?countryCode=<code>` | Every supplier and tariff on offer | Yes |
-| `PUT /api/Location` | Save address, supplier and tariff | Yes, only with unchanged values |
-| `POST /api/EnergySetup/SaveDualTariffEnergyPrices` | Replace all tariff prices | No |
+| `PUT /api/Location` | Save address, supplier and tariff (not used by the library) | Yes, only with unchanged values |
+| `POST /api/EnergySetup/SaveDualTariffEnergyPrices` | Replace all tariff prices (not used by the library) | No |
 | `GET /api/EnergySetup/GetBestPriceIntervalsGraph?hubId=<hubId>&dateOfTariff=<YYYY-MM-DD>` | Half-hourly prices of a day, also for a dynamic tariff | Yes |
 | `POST /api/Graphs/DevicesOfHubData` | Energy rows for the website's graphs; reads only, although it is a `POST` (not used by the library) | Yes |
 | `GET /api/AccountAccess/LibbiComponents?serialNo=<serial>` | The parts of a Libbi, such as batteries | No |

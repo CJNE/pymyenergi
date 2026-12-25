@@ -68,15 +68,8 @@ logging.root.setLevel(logging.WARNING)
 
 
 async def tariff_command(hub: Hub, args: Namespace) -> None:
-    """`myenergi tariff show` and `myenergi tariff set <json>`"""
-    if args.action == "set" and not args.arg:
-        sys.exit("The new tariff must be specified, as JSON")
+    """`myenergi tariff show`"""
     await hub.refresh_tariff()
-    if args.action == "set":
-        if not await hub.set_tariff(args.arg[0]):
-            sys.exit("Failed to update tariff")
-        print("Tariff was updated")
-        return
     if hub.energy_provider is None:
         sys.exit("No tariff found (an app login is needed)")
     if not args.json:
@@ -342,8 +335,7 @@ def cli() -> None:
     subparser_tariff = subparsers.add_parser(
         "tariff", help="use tariff --help for available commands"
     )
-    subparser_tariff.add_argument("action", choices=["show", "set"])
-    subparser_tariff.add_argument("arg", nargs="*")
+    subparser_tariff.add_argument("action", choices=["show"])
 
     args = parser.parse_args()
 

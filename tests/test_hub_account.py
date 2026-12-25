@@ -15,8 +15,6 @@ class MockConnection:
     def __init__(self, reply=None, invitation_id=""):
         self.invitation_id = invitation_id
         self.get = AsyncMock(return_value=reply)
-        self.put = AsyncMock(return_value={"status": True})
-        self.post = AsyncMock(return_value={"status": True})
 
 
 @pytest.mark.parametrize(
@@ -91,32 +89,6 @@ async def test_guest_leaves_the_invitation_to_the_connection():
 
     connection.get.assert_awaited_once_with(
         "/api/EnergySetup/GetDualTariffEnergyPrices?hubId=7", oauth=True
-    )
-
-
-async def test_save_price_schedules_sends_them_unchanged():
-    """The schedules are posted as given and the server's answer is returned."""
-    connection = MockConnection()
-    schedules = [{"days": [0], "energySetupId": "s", "tariffs": []}]
-
-    assert await Hub(connection).save_price_schedules(schedules) == {"status": True}
-    connection.post.assert_awaited_once_with(
-        "/api/EnergySetup/SaveDualTariffEnergyPrices",
-        data=schedules,
-        oauth=True,
-    )
-
-
-async def test_save_location_sends_address_and_energy_setup():
-    """Supplier and tariff are saved by writing the location back."""
-    connection = MockConnection()
-
-    await Hub(connection).save_location({"id": "a"}, {"id": "s"})
-
-    connection.put.assert_awaited_once_with(
-        "/api/Location",
-        data={"address": {"id": "a"}, "energySetup": {"id": "s"}},
-        oauth=True,
     )
 
 
