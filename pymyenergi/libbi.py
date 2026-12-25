@@ -6,6 +6,7 @@ from pymyenergi.exceptions import unexpected_response
 
 from . import LIBBI
 from .base_device import MeteredDevice
+from .base_device import not_negative
 from .base_device import scaled
 from .export_margin import AppRead
 from .export_margin import ExportMarginMixin
@@ -260,7 +261,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
 
     async def set_charge_target(self, charge_target: int) -> bool:
         """Set charge target in Wh. Returns False without an app login."""
-        charge_target = int(charge_target)
+        charge_target = not_negative(int(charge_target), "Charge target")
         if not self._connection.has_app_login:
             return False
         await self._app_write(

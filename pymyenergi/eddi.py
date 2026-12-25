@@ -1,6 +1,8 @@
 from . import EDDI
 from .base_device import MeteredDevice
 from .base_device import scaled
+from .exceptions import unexpected_response
+from .values import as_int
 
 MODE_NORMAL = 1
 MODE_STOPPED = 0
@@ -126,7 +128,7 @@ class Eddi(MeteredDevice):
     async def manual_boost(self, target: str, time: int) -> bool:
         """Start manual boost of target for time minutes, less than 1 cancels"""
         target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
-        minutes = int(float(time))
+        minutes = max(int(float(time)), 0)
         action = 10 if minutes >= 1 else 1
         await self._send_command(
             f"/cgi-eddi-boost-E{self._serialno}-{action}-{target_int}-{minutes}"
@@ -137,10 +139,11 @@ class Eddi(MeteredDevice):
         """Set which heater goes first"""
         target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
         # The command repeats the current `cpm`, which the hub gives when asked
-        response = await self._send_command(
-            f"/cgi-set-heater-priority-E{self._serialno}"
-        )
-        cpm = response.get("cpm", 0)
+        url = f"/cgi-set-heater-priority-E{self._serialno}"
+        response = await self._send_command(url)
+        cpm = as_int(response.get("cpm", 0))
+        if cpm is None or cpm < 0:
+            raise unexpected_response(url, response)
         await self._send_command(
             f"/cgi-set-heater-priority-E{self._serialno}-{target_int}-{cpm}"
         )
