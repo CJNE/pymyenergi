@@ -402,8 +402,7 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         ret = ret + f"  Grid      : {self.power_grid}W\n"
         ret = ret + f"  Generated : {self.power_generated}W\n"
         ret = ret + "\n"
-        for key in self.ct_keys:
-            ret = ret + f"Energy {key} {self.history_data.get(key)}Wh\n"
+        ret = ret + self._show_energy()
         ret = ret + "\n"
         if self.boost_amount is None:
             ret = ret + "Boost: not set\n"
@@ -460,6 +459,10 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     async def set_charge_mode(self, mode):
         """Set charge mode, one of Fast, Eco, Eco+ or Stopped"""
+        # CHARGE_MODES[0] is the placeholder "None", which is not a mode
+        if mode.capitalize() not in CHARGE_MODES[1:]:
+            modes = ", ".join(CHARGE_MODES[1:])
+            raise ValueError(f"Charge mode must be one of {modes}, got {mode!r}")
         mode_int = CHARGE_MODES.index(mode.capitalize())
         # A Zappi 3 ignores the command, but it may already be in this mode
         if self.is_zappi_3 and CHARGE_MODES[mode_int] == self.charge_mode:
@@ -471,6 +474,9 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     async def set_minimum_green_level(self, level):
         """Set minimum green level 0-100"""
+        level = int(level)
+        if not 0 <= level <= 100:
+            raise ValueError("Minimum green level must be 0-100")
         await self._send_command(f"/cgi-set-min-green-Z{self._serialno}-{level}")
         # Set local data if successful
         self._data["mgl"] = level
