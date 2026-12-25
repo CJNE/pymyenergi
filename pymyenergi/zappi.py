@@ -461,8 +461,8 @@ class Zappi(ExportMarginMixin, MeteredDevice):
 
     async def set_minimum_green_level(self, level: int) -> bool:
         """Set minimum green level 0-100"""
-        level = int(level)
-        if not 0 <= level <= 100:
+        # float() for the sign: int() turns -0.5 into 0
+        if float(level) < 0 or (level := int(level)) > 100:
             raise ValueError("Minimum green level must be 0-100")
         await self._send_command(f"/cgi-set-min-green-Z{self._serialno}-{level}")
         # Set local data if successful
@@ -490,13 +490,13 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         self._refuse_on_zappi_3()
         if self.charge_mode not in ["Eco", "Eco+"]:
             return False
-        amount = not_negative(int(amount), "Boost amount")
+        amount = not_negative(amount, "Boost amount")
         await self._send_mode_command(f"0-10-{amount}-0000")
         return True
 
     async def start_smart_boost(self, amount: int, complete_by: str) -> bool:
         """Start a smart boost of `amount` kWh, ready at `complete_by` ("HH:MM")"""
-        amount = not_negative(int(amount), "Boost amount")
+        amount = not_negative(amount, "Boost amount")
         await self._send_mode_command(f"0-11-{amount}-{_hhmm(complete_by)}")
         return True
 

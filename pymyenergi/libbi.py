@@ -261,7 +261,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
 
     async def set_charge_target(self, charge_target: int) -> bool:
         """Set charge target in Wh. Returns False without an app login."""
-        charge_target = not_negative(int(charge_target), "Charge target")
+        charge_target = not_negative(charge_target, "Charge target")
         if not self._connection.has_app_login:
             return False
         await self._app_write(

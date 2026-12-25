@@ -93,3 +93,35 @@ async def test_an_unusable_check_period_is_not_sent_back():
         await Eddi(connection, 1, {}).set_heater_priority("heater2")
 
     assert connection.get.await_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [-0.5, "-0"])
+@pytest.mark.parametrize(
+    ("device", "call"),
+    [
+        (Zappi, lambda d, v: d.set_priority(v)),
+        (Zappi, lambda d, v: d.start_boost(v)),
+        (Zappi, lambda d, v: d.start_smart_boost(v, "07:00")),
+        (Zappi, lambda d, v: d.set_minimum_green_level(v)),
+        (Libbi, lambda d, v: d.set_charge_target(v)),
+        (Libbi, lambda d, v: d.set_export_margin(v)),
+    ],
+)
+async def test_a_negative_fraction_is_not_read_as_zero(device, call, value):
+    """int() turns -0.5 into 0, so the sign is checked first. "-0" is just 0."""
+    connection = hub()
+    connection.has_app_login = True
+    connection.put.return_value = {"status": True}
+    connection.trpc_post.return_value = {"success": True}
+    command = call(device(connection, 1, {"zmo": 2}), value)
+
+    if value == "-0":
+        await command
+        return
+    with pytest.raises(ValueError):
+        await command
+
+    connection.get.assert_not_awaited()
+    connection.put.assert_not_awaited()
+    connection.trpc_post.assert_not_awaited()
