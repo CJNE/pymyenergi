@@ -16,10 +16,15 @@ class MockLibbiConnection:
 
 
 async def test_refresh(libbi_fetch_data_fixture):
-    """Test Libbi data"""
+    """A refresh reads the battery and clamp values from the reply."""
     libbi = Libbi({}, 24047164)
     await libbi.refresh()
     assert libbi.serial_number == 24047164
+    assert libbi.state_of_charge == 45
+    assert libbi.battery_size == 20.4
+    assert libbi.inverter_size == 5
+    assert libbi.status == "Discharging"
+    assert libbi.ct_groups == {"ct_internal_load": -457, "ct_grid": -72, "ct_dcpv": 320}
 
 
 class ReadConnection:
@@ -50,7 +55,10 @@ async def test_refresh_extra_reads_only_the_libbi_settings():
 
     await libbi.refresh_extra()
 
-    assert len(conn.urls) == 2
+    assert conn.urls == [
+        "/api/AccountAccess/LibbiMode?serialNo=24047164",
+        "/api/AccountAccess/24047164/LibbiChargeSetup",
+    ]
     assert libbi.charge_from_grid is True
     assert libbi.charge_target == 5.0
     assert not hasattr(libbi, "get_tariff")

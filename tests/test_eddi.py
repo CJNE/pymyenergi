@@ -7,7 +7,7 @@ from pymyenergi.eddi import Eddi
 
 @pytest.mark.asyncio
 async def test_refresh(eddi_fetch_data_fixture):
-    """Test Zappi data"""
+    """A refresh replaces the serial and session energy with those of the reply."""
     eddi = Eddi({}, 16042300)
     await eddi.refresh()
     assert eddi.serial_number == 10088800
@@ -16,7 +16,7 @@ async def test_refresh(eddi_fetch_data_fixture):
 
 @pytest.mark.asyncio
 async def test_boost(eddi_fetch_data_fixture):
-    """Test Zappi data"""
+    """A boost sends the code of the chosen heater or relay, and the minutes."""
     eddi = Eddi(type("", (), {})(), 16042300)
     mock_get = AsyncMock()
     eddi._connection.get = mock_get
