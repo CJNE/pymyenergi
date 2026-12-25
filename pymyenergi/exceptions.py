@@ -66,9 +66,10 @@ def mask_serial(serial):
 def redact_query(url):
     """The url without serial numbers and query values (hub, invitation ids), for logs."""
     path, mark, query = url.partition("?")
-    # For example /cgi-jstatus-Z12345678 and /cgi-jlock-12345678-00000010
+    # For example /cgi-jstatus-Z12345678, /cgi-jlock-12345678-00000010 and
+    # /api/AccountAccess/<serial>/LibbiChargeSetup
     path = re.sub(
-        r"(-[EHLZ]|-jlock-)(\d{4,})",
+        r"(-[EHLZ]|-jlock-|/AccountAccess/)(\d{4,})",
         lambda match: match[1] + mask_serial(match[2]),
         path,
     )
