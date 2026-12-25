@@ -146,6 +146,7 @@ def test_tariff_view_stays_aligned_with_a_long_price():
 async def test_overview_leaves_out_energy_that_was_not_read():
     """A device without history, a gone one for example, prints no None."""
     client = MyenergiClient(Conn())
+    client._keys = {}
     client.devices = {1: Zappi(Conn(), 1, {"sno": 1, "ectt1": "Grid", "ectp1": 1})}
     client.get_devices = AsyncMock(return_value=list(client.devices.values()))
     client.refresh_history_today = AsyncMock()
