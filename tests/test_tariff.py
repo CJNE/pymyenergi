@@ -181,9 +181,9 @@ def test_day_as_text():
     """The day is accepted as text too, as Hub.price_intervals() does."""
     day = FRIDAY.isoformat()
 
-    assert prices_from_schedules(
-        EVERY_DAY, day, AMSTERDAM
-    ) == prices_from_schedules(EVERY_DAY, FRIDAY, AMSTERDAM)
+    assert prices_from_schedules(EVERY_DAY, day, AMSTERDAM) == prices_from_schedules(
+        EVERY_DAY, FRIDAY, AMSTERDAM
+    )
     assert prices_from_intervals(
         reply(intervals(FRIDAY)), day, AMSTERDAM
     ) == prices_from_intervals(reply(intervals(FRIDAY)), FRIDAY, AMSTERDAM)
