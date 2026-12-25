@@ -2,6 +2,7 @@
 
 import pytest
 
+from pymyenergi.client import MyenergiClient
 from pymyenergi.exceptions import MyenergiException
 from pymyenergi.libbi import Libbi
 from pymyenergi.zappi import Zappi
@@ -206,3 +207,48 @@ def test_app_read_due_is_still_there(clock):
     assert app_read_due(None)
     assert not app_read_due(clock[0] - 299)
     assert app_read_due(clock[0] - 300)
+
+
+def poll_a_site(monkeypatch, conn, device_class, **options):
+    """Return a client whose hub reports one device of this class."""
+    client = MyenergiClient(conn, **options)
+    kind = device_class.__name__.lower()
+
+    async def fetch_data():
+        return {"devices": [{kind: [{"sno": SERIAL}]}], "keys": {}}
+
+    monkeypatch.setattr(client, "fetch_data", fetch_data)
+    return client
+
+
+async def test_client_reads_it_by_default(device_class, monkeypatch):
+    """A refresh of the client reads the export margin, as it always did."""
+    conn = FakeConnection()
+    client = poll_a_site(monkeypatch, conn, device_class)
+
+    await client.refresh()
+
+    assert len(conn.calls) == 1
+    assert client.devices[SERIAL].export_margin == 150
+
+
+async def test_client_can_leave_it_out(device_class, monkeypatch):
+    """A caller that does not use the export margin does not wait for the app server."""
+    conn = FakeConnection()
+    client = poll_a_site(monkeypatch, conn, device_class, read_export_margin=False)
+
+    await client.refresh()
+
+    assert conn.calls == []
+    assert client.devices[SERIAL].export_margin is None
+
+
+async def test_leaving_it_out_keeps_the_other_libbi_settings(monkeypatch):
+    """The charge target and charging from the grid are still read."""
+    client = poll_a_site(monkeypatch, FakeConnection(), Libbi, read_export_margin=False)
+
+    await client.refresh()
+
+    libbi = client.devices[SERIAL]
+    assert libbi.charge_from_grid is True
+    assert libbi.charge_target == 5

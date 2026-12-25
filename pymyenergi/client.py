@@ -27,6 +27,7 @@ from .base_device import BaseDevice
 from .base_device import MeteredDevice
 from .base_device import add_power
 from .eddi import Eddi
+from .export_margin import ExportMarginMixin
 from .harvi import Harvi
 from .hub import Hub
 from .libbi import Libbi
@@ -67,8 +68,13 @@ def _is_device_group(group: Any) -> bool:
 class MyenergiClient:
     """All devices of a myenergi hub, and the totals of the site."""
 
-    def __init__(self, connection: Connection) -> None:
+    def __init__(self, connection: Connection, read_export_margin: bool = True) -> None:
+        """`read_export_margin=False` saves an app request per Zappi and Libbi.
+
+        A refresh waits for that request, so a slow app server delays every device.
+        """
         self._connection = connection
+        self._read_export_margin = read_export_margin
         self.hub = Hub(connection)
         self.devices: dict[int, BaseDevice] = {}
         self._data: list[dict[str, Any]] = []
@@ -252,6 +258,8 @@ class MyenergiClient:
             device.name = self.find_device_name(
                 f"{device.prefix}{serial}", f"{kind}-{serial}"
             )
+            if isinstance(device, ExportMarginMixin):
+                device.reads_export_margin = self._read_export_margin
             self.devices[serial] = device
             _LOGGER.debug(
                 "Adding %s %s (fwv %s)",

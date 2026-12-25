@@ -64,6 +64,9 @@ class ExportMarginMixin(BaseDevice):
     app_password) on the connection.
     """
 
+    # Whether refresh_extra() reads it
+    reads_export_margin = True
+
     def __init__(
         self,
         connection: Connection,
@@ -80,7 +83,7 @@ class ExportMarginMixin(BaseDevice):
 
         Every poll calls this; see AppRead for how often the app is asked.
         """
-        if self._connection.has_app_login:
+        if self.reads_export_margin and self._connection.has_app_login:
             await self._export_margin_read.run(self._read_export_margin)
 
     async def _read_export_margin(self) -> None:
