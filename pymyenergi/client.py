@@ -4,6 +4,9 @@ from datetime import datetime
 from datetime import timedelta
 
 from pymyenergi.connection import Connection
+from pymyenergi.exceptions import MyenergiException
+from pymyenergi.exceptions import TimeoutException
+from pymyenergi.exceptions import WrongCredentials
 from pymyenergi.exceptions import mask_serial
 from pymyenergi.exceptions import register_serials
 from pymyenergi.exceptions import unexpected_response
@@ -296,12 +299,21 @@ class MyenergiClient:
 
     async def refresh_history(self, from_date, how_long, resolution):
         """Refresh history data for eddi and zappi"""
-        devices = await self.get_devices("all", False)
-        for device in devices:
+        await self.get_devices("all", False)
+        first_error = None
+        for device in self._present_devices():
             if device.kind == HARVI:
                 continue
-            await device.refresh_history_data(from_date, how_long, resolution)
+            try:
+                await device.refresh_history_data(from_date, how_long, resolution)
+            except (TimeoutException, WrongCredentials):
+                # The other devices would fail the same way
+                raise
+            except MyenergiException as err:
+                first_error = first_error or err
         self._calculate_history_totals()
+        if first_error is not None:
+            raise first_error
 
     async def fetch_data(self):
         """Fetch data from myenergi"""
