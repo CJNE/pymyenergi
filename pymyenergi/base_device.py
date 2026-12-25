@@ -372,6 +372,13 @@ class BaseDevice(ABC):
         """Refresh device data"""
         self.data = await self.fetch_data()
 
+    async def refresh_extra(self):
+        """Read the settings that only the app has; the Zappi and Libbi have some"""
+
+    @abstractmethod
+    def show(self, short_format=False):
+        """All data in human readable format, or only the name in short"""
+
     def __str__(self):
         return f"{self.kind} S/N: {self._serialno}"
 
