@@ -17,6 +17,9 @@ _LOGGER = logging.getLogger(__name__)
 
 ISSUES_URL = "https://github.com/CJNE/pymyenergi/issues"
 
+# A device may miss a reply; after this long its old values are not used
+MISSING_DEVICE_GRACE = timedelta(minutes=5)
+
 
 class CT:
     """Current Transformer class"""
@@ -134,6 +137,13 @@ class BaseDevice(ABC):
             value,
             ISSUES_URL,
         )
+
+    @property
+    def is_gone(self):
+        """Whether it has been missing from the replies too long to use its values"""
+        if self.missing_since is None:
+            return False
+        return datetime.now(UTC) - self.missing_since >= MISSING_DEVICE_GRACE
 
     @property
     @abstractmethod

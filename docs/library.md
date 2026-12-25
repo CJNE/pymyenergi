@@ -102,6 +102,7 @@ await zappi.refresh()
 | `ct1`, `ct2`, `ct3` | CT clamps, each with `name`, `power` (W) and `phase`. Zappi, Eddi+ and Libbi also have `ct4` to `ct6` |
 | `ct_groups` | Power added up per CT name |
 | `missing_since` | UTC time since when the hub's replies leave the device out, `None` when it is there |
+| `is_gone` | `True` once it has been missing for 5 minutes; its values are then left out of the site totals |
 | `is_vhub_enabled` | The device has a built-in hub that is in use |
 | `refresh()` | Read this device again |
 | `refresh_history_data(from_date, how_long, resolution)` | Store energy in `history_data` |
