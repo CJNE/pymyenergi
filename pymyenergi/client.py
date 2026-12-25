@@ -241,9 +241,7 @@ class MyenergiClient:
             _LOGGER.debug("Updating %s %s", kind, mask_serial(serial))
             device.data = device_data
 
-        # These have settings that need the app login
-        if isinstance(device, (Zappi, Libbi)):
-            await device.refresh_extra()
+        await device.refresh_extra()
 
     def _mark_missing(self, seen):
         """Note since when a device is left out, logging each change once."""
