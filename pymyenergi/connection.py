@@ -306,8 +306,8 @@ class Connection:
                 timeout=self.timeout,
             )
         except Exception as err:
-            _LOGGER.error("Myenergi server request problem")
-            _LOGGER.debug(type(err))
+            # The request that follows raises when myenergi is really down
+            _LOGGER.debug("Could not reach the director: %s", type(err).__name__)
             if self.base_url is None:
                 # No server known yet, so there is nothing to send the request to
                 raise MyenergiException("DIRECTOR_UNREACHABLE") from err

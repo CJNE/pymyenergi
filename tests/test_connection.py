@@ -7,6 +7,7 @@ machine. The myenergi cloud has a director that tells us which server to use
 
 import asyncio
 import json
+import logging
 import re
 import threading
 from unittest.mock import MagicMock
@@ -673,6 +674,18 @@ async def test_unreachable_director_on_first_request_raises_a_library_error(
     httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
     server_reply(httpx_mock, SERVER_A, json={"ok": 1})
     assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
+
+
+async def test_unreachable_director_is_left_to_the_caller_to_report(
+    connection, httpx_mock, caplog
+):
+    """The caller gets an exception, so the library does not also log an error each time."""
+    httpx_mock.add_exception(httpx.ConnectError("no route"), url=DIRECTOR)
+
+    with pytest.raises(MyenergiException):
+        await connection.get("/cgi-jstatus-Z")
+
+    assert [r for r in caplog.records if r.levelno > logging.DEBUG] == []
 
 
 async def test_discover_hubs_remembers_the_first_hub_id(app_connection, httpx_mock):
