@@ -61,7 +61,7 @@ print(client.power_grid, client.energy_imported)
 | Method | What it does |
 | --- | --- |
 | `refresh()` | Read all devices, and the app settings when there is an app login |
-| `refresh_history_today()` | Read energy since midnight UTC |
+| `refresh_history_today()` | Read energy since midnight UTC. If one device fails, the others are still read and the error is raised afterwards |
 | `refresh_history(from_date, how_long, resolution)` | Read energy from a UTC date, for a number of `"hour"` or `"minute"` steps |
 | `get_devices(kind="all", refresh=True)` | Refresh, then return the devices. `refresh=False` uses the last data |
 | `get_devices_sync(kind="all")` | Return the devices of the last refresh |
