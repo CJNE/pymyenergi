@@ -104,7 +104,7 @@ await zappi.refresh()
 | `missing_since` | UTC time since when the hub's replies leave the device out, `None` when it is there |
 | `is_vhub_enabled` | The device has a built-in hub that is in use |
 | `refresh()` | Read this device again |
-| `refresh_history_data(from_date, how_long, resolution)` | Store energy in `history_data` |
+| `refresh_history_data(from_date, how_long, resolution)` | Store energy in `history_data`, and `from_date` in `history_start`. A failed read leaves both as they were |
 | `energy_today()` | Return today's energy in kWh, from midnight UTC |
 | `app_settings()` | The device's settings as the app reads them. Needs the app login. May hold PIN codes: never log it |
 | `history_energy_hours(date_from, how_long)`, `history_energy_minutes(date_from, how_long)` | Return energy over another period |
