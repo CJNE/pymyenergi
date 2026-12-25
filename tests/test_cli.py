@@ -115,7 +115,7 @@ async def test_export_margin_is_set_from_the_command_line(command, libbi, capsys
 
     await main(arguments(command, "exportmargin", ["300"]))
 
-    libbi.set_export_margin.assert_awaited_once_with("300")
+    libbi.set_export_margin.assert_awaited_once_with(300)
     assert "Export margin was set to 300W" in capsys.readouterr().out
 
 
@@ -388,4 +388,4 @@ async def test_an_eddi_target_may_have_capitals():
     ):
         await main(arguments("eddi", "boost", ["Heater1", "20"]))
 
-    eddi.manual_boost.assert_awaited_once_with("heater1", "20")
+    eddi.manual_boost.assert_awaited_once_with("heater1", 20)

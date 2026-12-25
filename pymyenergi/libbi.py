@@ -258,7 +258,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         self._extra_data["charge_from_grid"] = charge_from_grid
         return True
 
-    async def set_charge_target(self, charge_target: float | str) -> bool:
+    async def set_charge_target(self, charge_target: int) -> bool:
         """Set charge target in Wh. Returns False without an app login."""
         charge_target = int(charge_target)
         if not self._connection.has_app_login:

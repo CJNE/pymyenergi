@@ -490,7 +490,7 @@ class MeteredDevice(BaseDevice):
             if key in self.history_data
         )
 
-    async def set_priority(self, priority: float | str) -> bool:
+    async def set_priority(self, priority: int) -> bool:
         """Set device priority"""
         await self._send_command(
             f"/cgi-set-priority-{self.prefix}{self._serialno}-{int(priority)}"

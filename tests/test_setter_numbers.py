@@ -1,6 +1,6 @@
-"""The number setters take what callers really pass: int, float or text.
+"""The number setters are typed `int`; callers that still pass a float or text work.
 
-ha-myenergi passes floats for boosts and the command line passes text.
+ha-myenergi releases up to now pass floats for boosts.
 """
 
 from unittest.mock import AsyncMock
