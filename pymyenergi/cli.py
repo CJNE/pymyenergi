@@ -231,8 +231,7 @@ async def find_devices(client, conn, args):
         return await client.get_devices(args.command)
     device = device_factory(conn, args.command, args.serial)
     await device.refresh()
-    shows_app_settings = args.command in (ZAPPI, LIBBI) and args.action == "show"
-    if shows_app_settings and not args.json:
+    if args.action == "show" and not args.json:
         await device.refresh_extra()
     return [device]
 
