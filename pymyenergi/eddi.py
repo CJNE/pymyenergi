@@ -125,7 +125,7 @@ class Eddi(MeteredDevice):
             self._data["sta"] = 1
         return True
 
-    async def manual_boost(self, target: str, time: int) -> bool:
+    async def manual_boost(self, target: str, time: float | str) -> bool:
         """Start manual boost of target for time minutes, less than 1 cancels"""
         target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
         minutes = int(float(time))
