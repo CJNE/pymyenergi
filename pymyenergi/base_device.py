@@ -372,7 +372,7 @@ class BaseDevice(ABC):
         """Refresh device data"""
         self.data = await self.fetch_data()
 
-    async def refresh_extra(self):
+    async def refresh_extra(self):  # noqa: B027  (optional, so not abstract)
         """Read the settings that only the app has; the Zappi and Libbi have some"""
 
     @abstractmethod
