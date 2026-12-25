@@ -396,4 +396,4 @@ Each request has a timeout of 20 seconds, which you can change on `Connection`.
 
 The library does not repeat hub requests, and does not repeat changes, because the first one may have worked. For the error messages, see [Errors](library.md#errors).
 
-**Polling.** Please poll gently: ha-myenergi reads the devices once per minute. The library reads the export margin, Libbi charge target and charge from grid at most every 5 minutes per device, however often you refresh.
+**Polling.** Please poll gently: ha-myenergi reads the devices once per minute. The library reads the export margin, Libbi charge target and charge from grid at most every 5 minutes per device, however often you refresh. Such a read is given up after 30 seconds, so a slow app server does not hold up the device data.
