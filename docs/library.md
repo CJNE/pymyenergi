@@ -99,7 +99,7 @@ await zappi.refresh()
 | --- | --- |
 | `kind`, `name`, `serial_number`, `firmware_version` | About the device. `name` is only set by the client |
 | `data` | The raw API reply |
-| `ct1`, `ct2`, `ct3` | CT clamps, each with `name`, `power` (W) and `phase`. Zappi and Libbi also have `ct4` to `ct6` |
+| `ct1`, `ct2`, `ct3` | CT clamps, each with `name`, `power` (W) and `phase`. Zappi, Eddi+ and Libbi also have `ct4` to `ct6` |
 | `ct_groups` | Power added up per CT name |
 | `missing_since` | UTC time since when the hub's replies leave the device out, `None` when it is there |
 | `is_vhub_enabled` | The device has a built-in hub that is in use |

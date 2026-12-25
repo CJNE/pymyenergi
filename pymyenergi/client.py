@@ -102,9 +102,8 @@ class MyenergiClient:
         self._totals[CT_GRID] = None
         self._totals[CT_GENERATION] = None
         for device in devices:
-            clamps = [device.ct1, device.ct2]
-            if device.kind in [ZAPPI, HARVI, LIBBI]:
-                clamps.append(device.ct3)
+            # Every device has CT1 to CT3
+            clamps = [device.ct1, device.ct2, device.ct3]
             if device.kind in [ZAPPI, EDDI, LIBBI]:
                 clamps += [device.ct4, device.ct5, device.ct6]
             for clamp in clamps:
