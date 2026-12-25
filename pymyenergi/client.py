@@ -152,14 +152,23 @@ class MyenergiClient:
 
         A hybrid inverter's solar and battery come in on one kind of clamp.
         """
+        hybrid_inverter = self._totals.get(CT_GENERATION_BATTERY) or 0
+        home = self.house_power((self.power_generation or 0) + hybrid_inverter)
+        return None if home is None else int(home)
+
+    def house_power(self, solar_power: float) -> float | None:
+        """Home power with solar measured outside myenergi, None without grid power
+
+        `solar_power` in W replaces what myenergi measures of the solar system,
+        so for a hybrid inverter it must be the inverter's AC output.
+        """
         if self.power_grid is None:
             return None
         return (
             self.power_grid
-            + (self.power_generation or 0)
+            + solar_power
             + (self.power_battery or 0)
             + (self._totals.get(CT_STORAGE) or 0)
-            + (self._totals.get(CT_GENERATION_BATTERY) or 0)
             - (self.power_charging or 0)
         )
 

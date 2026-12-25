@@ -46,3 +46,20 @@ def test_home_power_ignores_monitor_clamps():
     """A "Monitor" clamp measures something inside the home, so it adds nothing."""
     client = site(("Monitor", 500))
     assert client.consumption_home == 16757 + 313 - 2698
+
+
+def test_house_power_uses_the_given_solar_power():
+    """Solar measured outside myenergi replaces both of myenergi's solar values.
+
+    The hybrid inverter's clamps measure the same panels, so counting them too
+    would count the solar twice. Other batteries still count.
+    """
+    client = site(("Generation & Battery", 1687), ("Storage", -1000))
+    assert client.house_power(2500) == 16757 + 2500 - 1000 - 2698
+
+
+def test_house_power_is_unknown_without_grid_power():
+    """Without a grid value the rest of the sum says nothing."""
+    client = MyenergiClient(AsyncMock())
+    client._calculate_totals()
+    assert client.house_power(2500) is None
