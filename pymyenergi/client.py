@@ -327,12 +327,14 @@ class MyenergiClient:
 
     def _has_new_device(self, groups: list[dict[str, Any]]) -> bool:
         """Whether a status reply holds a device that was not there before"""
-        return any(
-            device.get("sno") not in self.devices
+        serials = {
+            device.get("sno")
             for group in groups
             for kind in DEVICE_TYPES
             for device in group.get(kind, [])
-        )
+        }
+        # None: a device without a serial number has no name to find
+        return bool(serials - self.devices.keys() - {None})
 
     async def fetch_data(self) -> dict[str, Any]:
         """Fetch data from myenergi"""
