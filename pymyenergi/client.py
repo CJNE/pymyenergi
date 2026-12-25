@@ -347,7 +347,11 @@ class MyenergiClient:
             raise unexpected_response(url, devices)
         # The names read before do not hold the name of a new device
         if self._keys is not None and self._has_new_device(devices):
-            keys = await self._fetch_names()
+            try:
+                keys = await self._fetch_names()
+            except MyenergiException as err:
+                # A name must not stop the refresh; the device gets a default one
+                _LOGGER.debug("Could not read the new name: %s", type(err).__name__)
         return {"devices": devices, "keys": keys}
 
     async def get_devices(

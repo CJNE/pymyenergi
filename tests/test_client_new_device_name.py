@@ -3,6 +3,7 @@
 import pytest
 
 from pymyenergi.client import MyenergiClient
+from pymyenergi.exceptions import MyenergiException
 
 from . import FakeAppLogin
 
@@ -57,3 +58,26 @@ async def test_names_are_not_read_on_every_refresh():
 
     assert hub.times_names_read() == 1
     assert client.devices[2].name == "zappi-2"
+
+
+async def test_failed_names_read_does_not_stop_the_refresh(monkeypatch):
+    """A name is cosmetic: the devices are still read when the names are not."""
+    hub = FakeHub()
+    client = MyenergiClient(hub)
+    await client.refresh()
+    hub.serials.append(2)
+    get = hub.get
+
+    async def get_without_names(url, data=None, oauth=False):
+        if url == "/cgi-get-app-key-":
+            raise MyenergiException("boom")
+        return await get(url, data, oauth)
+
+    monkeypatch.setattr(hub, "get", get_without_names)
+
+    await client.refresh()
+
+    assert [device.name for device in client.get_devices_sync()] == [
+        "Garage",
+        "zappi-2",
+    ]
