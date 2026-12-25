@@ -453,6 +453,14 @@ class MeteredDeviceMixin:
         """Device green energy from history data"""
         return self.history_data.get("device_green")
 
+    def _show_energy(self):
+        """The energy lines of show(), only for history that was read"""
+        return "".join(
+            f"Energy {key} {self.history_data[key]}kWh\n"
+            for key in self.ct_keys
+            if key in self.history_data
+        )
+
     async def set_priority(self, priority):
         """Set device priority"""
         await self._send_command(

@@ -197,6 +197,5 @@ class Eddi(SixClampsMixin, MeteredDeviceMixin, BaseDevice):
             ret = ret + f"Temp {self.temp_name_1}: {self.temp_1}C\n"
         if self.temp_2 != -1:
             ret = ret + f"Temp {self.temp_name_2}: {self.temp_2}C\n"
-        for key in self.ct_keys:
-            ret = ret + f"Energy {key} {self.history_data.get(key)}Wh\n"
+        ret = ret + self._show_energy()
         return ret

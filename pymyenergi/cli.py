@@ -12,6 +12,7 @@ from pymyenergi.client import device_factory
 from pymyenergi.connection import Connection
 from pymyenergi.eddi import BOOST_TARGETS
 from pymyenergi.eddi import EDDI_MODES
+from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import UnsupportedCommand
 from pymyenergi.exceptions import WrongCredentials
 from pymyenergi.libbi import LIBBI_MODES
@@ -122,9 +123,9 @@ async def main(args):
                 elif args.action == "mode" and args.command == ZAPPI:
                     if (
                         len(args.arg) < 1
-                        or args.arg[0].capitalize() not in CHARGE_MODES
+                        or args.arg[0].capitalize() not in CHARGE_MODES[1:]
                     ):
-                        modes = ", ".join(CHARGE_MODES)
+                        modes = ", ".join(CHARGE_MODES[1:])
                         sys.exit(f"A mode must be specified, one of {modes}")
                     await device.set_charge_mode(args.arg[0])
                     print(f"Charging was set to {args.arg[0].capitalize()}")
@@ -167,10 +168,7 @@ async def main(args):
                 elif args.action == "exportmargin" and args.command in [ZAPPI, LIBBI]:
                     if len(args.arg) < 1 or not args.arg[0].isnumeric():
                         sys.exit("The export margin must be specified in W")
-                    try:
-                        ok = await device.set_export_margin(args.arg[0])
-                    except ValueError as e:
-                        sys.exit(str(e))
+                    ok = await device.set_export_margin(args.arg[0])
                     if not ok:
                         if not (app_email and app_password):
                             sys.exit(
@@ -232,6 +230,9 @@ async def main(args):
         sys.exit("Wrong username or password")
     except UnsupportedCommand as err:
         sys.exit(err.message)
+    except (MyenergiException, ValueError) as err:
+        # A refused command or a wrong argument: one line, no traceback
+        sys.exit(str(err))
 
 
 def cli():

@@ -291,7 +291,7 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         ret = ret.center(80, "-") + "\n"
         ret = ret + f"Libbi priority: {self.priority}\n"
         ret = ret + f"Battery size: {self.battery_size}kWh\n"
-        ret = ret + f"Inverter size: {self.inverter_size}kWh\n"
+        ret = ret + f"Inverter size: {self.inverter_size}kW\n"
         ret = ret + f"State of Charge: {self.state_of_charge}%\n"
         ret = ret + f"Generating: {self.power_generated}W\n"
         ret = ret + f"Grid: {self.power_grid}W\n"
@@ -317,8 +317,7 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         ret = ret + f"CT 4 {self.ct4.name} {self.ct4.power}W phase {self.ct4.phase}\n"
         ret = ret + f"CT 5 {self.ct5.name} {self.ct5.power}W phase {self.ct5.phase}\n"
         ret = ret + f"CT 6 {self.ct6.name} {self.ct6.power}W phase {self.ct6.phase}\n"
-        for key in self.ct_keys:
-            ret = ret + f"Energy {key} {self.history_data.get(key)}Wh\n"
+        ret = ret + self._show_energy()
 
         if not self._connection.app_email or not self._connection.app_password:
             ret += "No app credentials provided - the above information might not be totally accurate\n"

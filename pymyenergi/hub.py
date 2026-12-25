@@ -225,7 +225,7 @@ class Hub:
 
             # finally print the various bands
             for p in prices:
-                formatted_price = str(int(p)) + "p"
+                formatted_price = f"{p:g}p"
                 formatted_price = formatted_price.center(5)
                 ret = ret + f"{formatted_price}|{bands_visual[p]}\n"
 
