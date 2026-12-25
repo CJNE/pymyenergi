@@ -1,9 +1,11 @@
+import re
 from typing import Any
 
 from pymyenergi.connection import Connection
 
 from . import ZAPPI
 from .base_device import MeteredDevice
+from .base_device import not_negative
 from .base_device import scaled
 from .exceptions import UnsupportedCommand
 from .export_margin import ExportMarginMixin
@@ -98,6 +100,16 @@ PHASE_SETTING = {
     "3": 1,
     "auto": 2,
 }
+
+
+def _hhmm(text: str) -> str:
+    """A time as the hub takes it, "0700", from "07:00", "7:00", "0700" or "07:00:00"."""
+    match = re.fullmatch(r"(\d{1,2}):?(\d{2})(?::\d{2})?", text)
+    if match:
+        hour, minute = int(match[1]), int(match[2])
+        if hour < 24 and minute < 60:
+            return f"{hour:02d}{minute:02d}"
+    raise ValueError(f"Time must be HH:MM, got {text!r}")
 
 
 class Zappi(ExportMarginMixin, MeteredDevice):
@@ -449,8 +461,8 @@ class Zappi(ExportMarginMixin, MeteredDevice):
 
     async def set_minimum_green_level(self, level: int) -> bool:
         """Set minimum green level 0-100"""
-        level = int(level)
-        if not 0 <= level <= 100:
+        # float() for the sign: int() turns -0.5 into 0
+        if float(level) < 0 or (level := int(level)) > 100:
             raise ValueError("Minimum green level must be 0-100")
         await self._send_command(f"/cgi-set-min-green-Z{self._serialno}-{level}")
         # Set local data if successful
@@ -478,13 +490,14 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         self._refuse_on_zappi_3()
         if self.charge_mode not in ["Eco", "Eco+"]:
             return False
-        await self._send_mode_command(f"0-10-{int(amount)}-0000")
+        amount = not_negative(amount, "Boost amount")
+        await self._send_mode_command(f"0-10-{amount}-0000")
         return True
 
     async def start_smart_boost(self, amount: int, complete_by: str) -> bool:
         """Start a smart boost of `amount` kWh, ready at `complete_by` ("HH:MM")"""
-        time = complete_by.replace(":", "")
-        await self._send_mode_command(f"0-11-{int(amount)}-{time}")
+        amount = not_negative(amount, "Boost amount")
+        await self._send_mode_command(f"0-11-{amount}-{_hhmm(complete_by)}")
         return True
 
     async def unlock(self) -> bool:

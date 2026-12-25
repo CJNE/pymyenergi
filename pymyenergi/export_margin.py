@@ -111,8 +111,8 @@ class ExportMarginMixin(BaseDevice):
 
     async def set_export_margin(self, margin: int) -> bool:
         """Set export margin in W, 0-10000 in steps of 50. Requires app credentials"""
-        margin = int(margin)
-        if margin < 0 or margin > 10000 or margin % 50 != 0:
+        # float() for the sign: int() turns -0.5 into 0
+        if float(margin) < 0 or (margin := int(margin)) > 10000 or margin % 50 != 0:
             raise ValueError("Export margin must be 0-10000 W in steps of 50")
         if not self._connection.has_app_login:
             return False

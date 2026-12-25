@@ -104,6 +104,14 @@ def scaled(value: float | None, divisor: int) -> float | None:
     return value / divisor
 
 
+def not_negative(number: float | str, what: str) -> int:
+    """A whole number for a command, refused below 0."""
+    # Checked before int(), which turns -0.5 into 0
+    if float(number) < 0:
+        raise ValueError(f"{what} can't be negative, got {number}")
+    return int(number)
+
+
 class BaseDevice(ABC):
     """Base class for myenergi devices"""
 
@@ -527,8 +535,9 @@ class MeteredDevice(BaseDevice):
 
     async def set_priority(self, priority: int) -> bool:
         """Set device priority"""
+        priority = not_negative(priority, "Priority")
         await self._send_command(
-            f"/cgi-set-priority-{self.prefix}{self._serialno}-{int(priority)}"
+            f"/cgi-set-priority-{self.prefix}{self._serialno}-{priority}"
         )
-        self._data["pri"] = int(priority)
+        self._data["pri"] = priority
         return True
