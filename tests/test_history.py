@@ -58,6 +58,37 @@ async def test_clamp_energy_is_net_and_added_up_per_role():
     assert totals["ct_grid"] == 23
 
 
+async def test_grid_clamp_energy_falls_back_to_import_minus_export():
+    """The hourly history sends no clamp energy; grid net is import minus export."""
+    rows = [{"imp": 5 * KWH, "exp": 2 * KWH}, {"exp": 4 * KWH}]
+    roles = {"ectt1": "Internal Load", "ectt4": "Grid", "ectt5": "Grid"}
+    zappi = device(Zappi, rows, roles)
+
+    totals = await zappi.history_energy_hours(DAY)
+
+    assert totals["ct_grid"] == -1
+
+
+@pytest.mark.parametrize(
+    "role", ["Internal Load", "Generation", "Storage", "AC Battery"]
+)
+async def test_clamp_energy_that_was_not_sent_is_unknown(role):
+    """A clamp other than grid has no energy without clamp fields, not 0."""
+    zappi = device(Zappi, [{"imp": 5 * KWH}], {"ectt1": role})
+
+    totals = await zappi.history_energy_hours(DAY)
+
+    assert totals["ct_" + role.replace(" ", "_").lower()] is None
+
+
+async def test_show_leaves_out_unknown_clamp_energy():
+    """show() prints no line for a clamp total that is unknown."""
+    zappi = device(Zappi, [{"imp": KWH}], {"ectt1": "Internal Load"})
+    await zappi.refresh_history_data(DAY, 24, "hour")
+
+    assert "Energy ct_internal_load" not in zappi.show()
+
+
 async def test_hours_and_minutes_ask_for_the_given_period():
     """The address holds the day, the start hour and the length of the period."""
     zappi = device(Zappi, [{"pvp1": 100 * KWH}])

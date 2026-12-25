@@ -312,10 +312,17 @@ class BaseDevice(ABC):
             joules = sum(row.get(key, 0) for row in rows for key in keys)
             return joules / JOULES_PER_KWH
 
+        def clamp_energy(number: int) -> float | None:
+            """Net energy of a clamp in kWh, None if no row holds it"""
+            positive, negative = f"pect{number}", f"nect{number}"
+            net = total(positive) - total(negative)
+            sent = any(positive in row or negative in row for row in rows)
+            return net if sent else None
+
         try:
             boosted = round(total("h1b", "h2b", "h3b"), 2)
             green = round(total("h1d", "h2d", "h3d"), 2)
-            energy = {
+            energy: dict[str, float | None] = {
                 "generated": round(total("gep"), 2),
                 "grid_import": round(total("imp"), 2),
                 "grid_export": round(total("exp"), 2),
@@ -329,12 +336,21 @@ class BaseDevice(ABC):
             }
             if resolution == MINUTE:
                 energy["pv_total"] = round(total("pvp1"), 2)
+            # Clamps of one kind add up: a 3-phase grid has three
+            kinds: dict[str, float | None] = {}
             for number, clamp in enumerate(self.clamps, start=1):
-                net = total(f"pect{number}") - total(f"nect{number}")
+                net = clamp_energy(number)
                 if clamp.is_assigned:
-                    # Clamps of one kind add up: a 3-phase grid has three
                     key = clamp.name_as_key
-                    energy[key] = round(energy.get(key, 0) + net, 2)
+                    kinds.setdefault(key, None)
+                    if net is not None:
+                        kinds[key] = (kinds[key] or 0) + net
+            # The hourly history has no clamp fields, but the grid clamps
+            # measure the same as the import and export fields
+            if "ct_grid" in kinds and kinds["ct_grid"] is None:
+                kinds["ct_grid"] = total("imp") - total("exp")
+            for key, net in kinds.items():
+                energy[key] = None if net is None else round(net, 2)
         except (AttributeError, TypeError) as err:
             # A row that is not an object, or a value that is not a number
             raise unexpected_response(url, response) from err
@@ -464,7 +480,7 @@ class MeteredDevice(BaseDevice):
         serialno: int | str,
         data: dict[str, Any] | None = None,
     ) -> None:
-        self.history_data: dict[str, float] = {}
+        self.history_data: dict[str, float | None] = {}
         super().__init__(connection, serialno, data)
 
     @property
@@ -530,7 +546,7 @@ class MeteredDevice(BaseDevice):
         return "".join(
             f"Energy {key} {self.history_data[key]}kWh\n"
             for key in self.ct_keys
-            if key in self.history_data
+            if self.history_data.get(key) is not None
         )
 
     async def set_priority(self, priority: int) -> bool:

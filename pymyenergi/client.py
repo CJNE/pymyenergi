@@ -351,7 +351,7 @@ class MyenergiClient:
             if isinstance(device, MeteredDevice) and device.energy_total is not None:
                 out = out + f"\t{device.energy_total}kWh today\n"
                 for key in device.ct_keys:
-                    if key in device.history_data:
+                    if device.history_data.get(key) is not None:
                         out = out + f"\t{key} {device.history_data[key]}kWh today\n"
                 out = out + "\n"
             else:
