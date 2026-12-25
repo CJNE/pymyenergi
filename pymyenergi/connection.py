@@ -1,15 +1,11 @@
 #  SPDX-License-Identifier: Apache-2.0
-"""
-Python Package for connecting to myenergi API.
-
-"""
+"""Requests to the myenergi servers, with the hub login or the app login."""
 
 import asyncio
 import json as jsonlib
 import logging
 import random
 import re
-import sys
 import threading
 
 import httpx
@@ -43,7 +39,7 @@ _CLIENT_ID = "2fup0dhufn5vurmprjkj599041"
 _MYENERGI_HOST = re.compile(
     r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+myenergi\.net", re.IGNORECASE
 )
-
+_TRPC_BASE_URL = "https://app-api.s18.myenergi.net"
 
 # App (OAuth) requests: temporary failures are retried a few times, waiting
 # 1 s, then 2 s (each with up to 50% jitter), or as long as the server asks.
@@ -53,6 +49,7 @@ _MAX_RETRY_AFTER = 30
 
 
 async def _pause(seconds):
+    """Wait before a retry. Tests replace this to not really wait."""
     await asyncio.sleep(seconds)
 
 
@@ -78,11 +75,12 @@ def _app_login_error(err):
     return MyenergiException(f"APP_LOGIN_ERROR: {err}")
 
 
-_TRPC_BASE_URL = "https://app-api.s18.myenergi.net"
-
-
 class Connection:
-    """Connection to myenergi API."""
+    """The logins for one hub, and the requests that use them.
+
+    Creating it with an app login blocks, unless lazy_app_login is set. Pass
+    your own httpx client as asyncClient to share it.
+    """
 
     def __init__(
         self,
@@ -94,7 +92,7 @@ class Connection:
         asyncClient=None,
         lazy_app_login: bool = False,
     ) -> None:
-        """Initialize connection object."""
+        """Keep the logins, and sign in to the app unless lazy_app_login is set."""
         self.timeout = timeout
         self.director_url = "https://director.myenergi.net"
         self.base_url = None
@@ -115,12 +113,17 @@ class Connection:
         self._token_lock = threading.Lock()
         # With lazy_app_login the first app request signs in instead, so a failing
         # app login cannot stop the caller from using the hub
-        if self.app_email and self.app_password and not lazy_app_login:
+        if self.has_app_login and not lazy_app_login:
             self._app_login()
         self.do_query_asn = True
         self.invitation_id = ""
         self.hub_id = ""
         _LOGGER.debug("New connection created")
+
+    @property
+    def has_app_login(self):
+        """Whether there is an app login; without it the app API cannot be used"""
+        return bool(self.app_email and self.app_password)
 
     async def close(self):
         """Close the HTTP client, unless the caller gave it."""
@@ -168,11 +171,12 @@ class Connection:
             raise MyenergiException("INVALID_SERVER_NAME")
         new_url = "https://" + server.lower()
         if new_url != self.base_url:
-            _LOGGER.info(f"Updated myenergi active server to {new_url}")
+            _LOGGER.info("Updated myenergi active server to %s", new_url)
         self.base_url = new_url
 
     async def discoverLocations(self):
-        if self.app_email and self.app_password:
+        """Remember the invitation id, which a guest account sends with each request."""
+        if self.has_app_login:
             url = "/api/Location"
             locs = await self.get(url, oauth=True)
             # check if guest location - use the first location by default
@@ -185,7 +189,7 @@ class Connection:
 
     async def discoverHubs(self):
         """Remember the id of the first hub of the account (needed for tariffs)."""
-        if self.app_email and self.app_password:
+        if self.has_app_login:
             url = "/api/Product/UserHubsAndDevices"
             hubs = await self.get(url, oauth=True)
             try:
@@ -201,8 +205,7 @@ class Connection:
         A refused password is not sent again by this connection.
         """
         with self._token_lock:
-            # check if we have oauth credentials
-            if self.app_email and self.app_password:
+            if self.has_app_login:
                 if self.oauth is None:
                     self._app_login()
                     return
@@ -232,13 +235,11 @@ class Connection:
         - A timeout, 429 or 5xx is retried only for reads (GET): the API is
           undocumented, so a command may have run even when it answered 429.
         """
-        theUrl = (base or self.oauth_base_url) + url
-        # if we have an invitiation id, we need to add that to the query
+        full_url = (base or self.oauth_base_url) + url
+        # The account API needs the invitation id of a guest account
         if base is None and self.invitation_id != "":
-            if "?" in theUrl:
-                theUrl = theUrl + "&invitationId=" + self.invitation_id
-            else:
-                theUrl = theUrl + "?invitationId=" + self.invitation_id
+            separator = "&" if "?" in full_url else "?"
+            full_url = f"{full_url}{separator}invitationId={self.invitation_id}"
         renewed = False
         attempt = 0
         while True:
@@ -247,10 +248,10 @@ class Connection:
             # The access token expires; renewing it is a blocking AWS call
             await asyncio.to_thread(self.checkAndUpdateToken)
             try:
-                _LOGGER.debug(f"{method} {redact_query(theUrl)}")
+                _LOGGER.debug("%s %s", method, redact_query(full_url))
                 response = await self.asyncClient.request(
                     method,
-                    theUrl,
+                    full_url,
                     json=json,
                     params=params,
                     headers=self.oauth_headers,
@@ -264,7 +265,7 @@ class Connection:
             except httpx.TransportError as err:
                 # Connection refused, reset, DNS failure and so on
                 raise MyenergiException("CONNECTION_ERROR") from err
-            _LOGGER.debug(f"{method} status {response.status_code}")
+            _LOGGER.debug("%s status %s", method, response.status_code)
             status = response.status_code
             if status == 200:
                 try:
@@ -283,75 +284,82 @@ class Connection:
                 raise MyenergiException(status)
             await _pause(_wait_before_retry(attempt, response))
 
-    async def send(self, method, url, json=None, oauth=False):
-        # Use OAuth for myaccount.myenergi.com
-        if oauth:
-            # check if we have oauth credentials
-            if self.app_email and self.app_password:
-                return await self._send_app(method, url, json)
-            _LOGGER.error("Trying to use OAuth without app credentials")
+    async def _find_server(self):
+        """Ask the director which myenergi server holds this hub.
 
-        # Use Digest Auth for director.myenergi.net and s18.myenergi.net
-        else:
-            # If base URL has not been set, make a request to director to fetch it
-            if self.base_url is None or self.do_query_asn:
-                _LOGGER.debug("Get Myenergi base url from director")
-                try:
-                    directorUrl = self.director_url + "/cgi-jstatus-E"
-                    response = await self.asyncClient.get(
-                        directorUrl,
-                        auth=self.auth,
-                        headers=self.headers,
-                        timeout=self.timeout,
-                    )
-                except Exception as err:
-                    _LOGGER.error("Myenergi server request problem")
-                    _LOGGER.debug(sys.exc_info()[0])
-                    if self.base_url is None:
-                        # No server known yet, so there is nothing to send the request to
-                        raise MyenergiException("DIRECTOR_UNREACHABLE") from err
-                else:
-                    self._checkMyenergiServerURL(response)
-                    # A 401 is left to the server, which answers it as WrongCredentials
-                    if response.status_code > 299 and response.status_code != 401:
-                        raise MyenergiException(response.status_code)
-                    self.do_query_asn = False
-            theUrl = self.base_url + url
+        When it cannot be reached, the server of before is used again.
+        """
+        _LOGGER.debug("Get Myenergi base url from director")
+        try:
+            response = await self.asyncClient.get(
+                self.director_url + "/cgi-jstatus-E",
+                auth=self.auth,
+                headers=self.headers,
+                timeout=self.timeout,
+            )
+        except Exception as err:
+            _LOGGER.error("Myenergi server request problem")
+            _LOGGER.debug(type(err))
+            if self.base_url is None:
+                # No server known yet, so there is nothing to send the request to
+                raise MyenergiException("DIRECTOR_UNREACHABLE") from err
+            return
+        self._checkMyenergiServerURL(response)
+        # A 401 is left to the server, which answers it as WrongCredentials
+        if response.status_code > 299 and response.status_code != 401:
+            raise MyenergiException(response.status_code)
+        self.do_query_asn = False
+
+    async def _send_hub(self, method, url, json=None):
+        """Send a request to the hub's myenergi server, with the hub login."""
+        if self.base_url is None or self.do_query_asn:
+            await self._find_server()
+        full_url = self.base_url + url
+        try:
+            _LOGGER.debug("%s %s", method, redact_query(full_url))
+            response = await self.asyncClient.request(
+                method,
+                full_url,
+                auth=self.auth,
+                headers=self.headers,
+                timeout=self.timeout,
+                json=json,
+            )
+        except httpx.TimeoutException as err:
+            # Might be a server problem, so ask the director again next time
+            self.do_query_asn = True
+            raise TimeoutException() from err
+        except httpx.TransportError as err:
+            # Connection refused, reset, DNS failure and so on
+            self.do_query_asn = True
+            raise MyenergiException("CONNECTION_ERROR") from err
+        _LOGGER.debug("%s status %s", method, response.status_code)
+        self._checkMyenergiServerURL(response)
+        if response.status_code == 200:
             try:
-                _LOGGER.debug(f"{method} {redact_query(theUrl)}")
-                response = await self.asyncClient.request(
-                    method,
-                    theUrl,
-                    auth=self.auth,
-                    headers=self.headers,
-                    timeout=self.timeout,
-                    json=json,
-                )
-            except httpx.TimeoutException as err:
-                # Make sure to query for ASN next request, might be a server problem
-                self.do_query_asn = True
-                raise TimeoutException() from err
-            except httpx.TransportError as err:
-                # Connection refused, reset, DNS failure and so on
-                self.do_query_asn = True
-                raise MyenergiException("CONNECTION_ERROR") from err
-            else:
-                _LOGGER.debug(f"GET status {response.status_code}")
-                self._checkMyenergiServerURL(response)
-                if response.status_code == 200:
-                    try:
-                        return response.json()
-                    except ValueError as err:
-                        raise MyenergiException("HUB_REPLY_NOT_JSON") from err
-                elif response.status_code == 401:
-                    raise WrongCredentials()
-                # Make sure to query for ASN next request, might be a server problem
-                self.do_query_asn = True
-                raise MyenergiException(response.status_code)
+                return response.json()
+            except ValueError as err:
+                raise MyenergiException("HUB_REPLY_NOT_JSON") from err
+        if response.status_code == 401:
+            raise WrongCredentials()
+        self.do_query_asn = True
+        raise MyenergiException(response.status_code)
+
+    async def send(self, method, url, json=None, oauth=False):
+        """Send a request to the hub, or to the account API with oauth=True.
+
+        Returns None for an account request without an app login.
+        """
+        if not oauth:
+            return await self._send_hub(method, url, json)
+        if self.has_app_login:
+            return await self._send_app(method, url, json)
+        _LOGGER.error("Trying to use OAuth without app credentials")
+        return None
 
     async def _trpc(self, method, procedure, payload):
         """Call a procedure on the myenergi app tRPC backend (requires OAuth)"""
-        if not (self.app_email and self.app_password):
+        if not self.has_app_login:
             _LOGGER.error("Trying to use the app API without app credentials")
             return None
         params = body = None
@@ -374,19 +382,25 @@ class Connection:
             raise MyenergiException("APP_REPLY_UNEXPECTED") from err
 
     async def trpc_get(self, procedure, payload):
+        """Read from the app API. Returns None without an app login."""
         return await self._trpc("GET", procedure, payload)
 
     async def trpc_post(self, procedure, payload):
+        """Send a change to the app API. Returns None without an app login."""
         return await self._trpc("POST", procedure, payload)
 
     async def get(self, url, data=None, oauth=False):
+        """Send a GET request, see send"""
         return await self.send("GET", url, data, oauth)
 
     async def post(self, url, data=None, oauth=False):
+        """Send a POST request, see send"""
         return await self.send("POST", url, data, oauth)
 
     async def put(self, url, data=None, oauth=False):
+        """Send a PUT request, see send"""
         return await self.send("PUT", url, data, oauth)
 
     async def delete(self, url, data=None, oauth=False):
+        """Send a DELETE request, see send"""
         return await self.send("DELETE", url, data, oauth)

@@ -12,11 +12,13 @@ from pymyenergi.harvi import Harvi
 from pymyenergi.libbi import Libbi
 from pymyenergi.zappi import Zappi
 
+from . import FakeAppLogin
+
 # All test coroutines will be treated as marked.
 pytestmark = pytest.mark.asyncio
 
 
-class MockConnection:
+class MockConnection(FakeAppLogin):
     """Connection to myenergi API."""
 
     def __init__(self, app_password, app_email) -> None:
@@ -193,3 +195,21 @@ async def test_device_missing_from_a_reply_keeps_the_time_it_vanished():
 
         await client.refresh()
         assert [d.missing_since for d in client.devices.values()] == [None, None]
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_kind_of_device_is_skipped_and_logged(caplog):
+    """A new myenergi product must not break the devices we do know."""
+    caplog.set_level("DEBUG", logger="pymyenergi")
+    client = MyenergiClient(MockConnection(None, None))
+    reply = [{"newone": [{"sno": 1}]}, {"harvi": [{"sno": 2}]}, {"asn": "s18"}]
+
+    with patch.object(
+        client, "fetch_data", return_value={"devices": reply, "keys": {}}
+    ):
+        await client.refresh()
+
+    assert list(client.devices) == [2]
+    assert [m for m in caplog.messages if "Unknown" in m] == [
+        "Unknown device type: newone"
+    ]

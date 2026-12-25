@@ -22,6 +22,7 @@ from . import HOUR
 from . import LIBBI
 from . import VOLTAGE_GRID
 from . import ZAPPI
+from .base_device import MeteredDevice
 from .base_device import add_power
 from .eddi import Eddi
 from .harvi import Harvi
@@ -42,11 +43,11 @@ def device_factory(conn, kind, serial, data=None):
         return Harvi(conn, serial, data)
     if kind == LIBBI:
         return Libbi(conn, serial, data)
-    raise Exception(f"Unsupported device type {kind}")
+    raise ValueError(f"Unsupported device type {kind}")
 
 
 class MyenergiClient:
-    """Zappi Client for myenergi API."""
+    """All devices of a myenergi hub, and the totals of the site."""
 
     def __init__(
         self,
@@ -81,65 +82,49 @@ class MyenergiClient:
         return [device for device in self.get_devices_sync() if not device.is_gone]
 
     def _calculate_history_totals(self):
-        """Calculate history data totals"""
-        devices = self._present_devices()
-        energy_keys = ["generated", "grid_import", "grid_export"]
+        """Take the site's energy from one device: each one reports the whole site"""
+        devices = [d for d in self._present_devices() if isinstance(d, MeteredDevice)]
         self._history_totals = {}
-        zappi_or_eddi_or_libbi = None
-        for device in devices:
-            if device.is_vhub_enabled:
-                zappi_or_eddi_or_libbi = device
-                break
-        if zappi_or_eddi_or_libbi is None:
-            for device in devices:
-                if device.kind == ZAPPI or device.kind == EDDI or device.kind == LIBBI:
-                    zappi_or_eddi_or_libbi = device
-                    break
-        if zappi_or_eddi_or_libbi is not None:
-            history = zappi_or_eddi_or_libbi.history_data
-            for key in energy_keys:
-                self._history_totals[key] = history.get(key)
-            self._history_totals["green"] = history.get("device_green")
+        if not devices:
+            return
+        # The device that acts as the hub, otherwise the first one
+        source = next((d for d in devices if d.is_vhub_enabled), devices[0])
+        for key in ("generated", "grid_import", "grid_export"):
+            self._history_totals[key] = source.history_data.get(key)
+        self._history_totals["green"] = source.history_data.get("device_green")
 
     def _calculate_totals(self):
         """Calculate current data totals"""
-        devices = self._present_devices()
-        self._totals = {}
-        zappi_or_eddi_or_libbi = None
-        self._totals[CT_GRID] = None
-        self._totals[CT_GENERATION] = None
-        for device in devices:
-            # Every device has CT1 to CT3
-            clamps = [device.ct1, device.ct2, device.ct3]
-            if device.kind in [ZAPPI, EDDI, LIBBI]:
-                clamps += [device.ct4, device.ct5, device.ct6]
-            for clamp in clamps:
+        self._totals = {CT_GRID: None, CT_GENERATION: None}
+        source = None
+        for device in self._present_devices():
+            for clamp in device.clamps:
                 if clamp.is_assigned:
                     self._totals[clamp.name] = add_power(
                         self._totals.get(clamp.name), clamp.power
                     )
-            if device.kind in [ZAPPI, EDDI, LIBBI]:
-                zappi_or_eddi_or_libbi = device
+            if isinstance(device, MeteredDevice):
+                source = device
+        if source is None:
+            return
 
-        if zappi_or_eddi_or_libbi is not None:
-            self._totals[FREQUENCY_GRID] = zappi_or_eddi_or_libbi.supply_frequency
-            self._totals[VOLTAGE_GRID] = zappi_or_eddi_or_libbi.supply_voltage
+        self._totals[FREQUENCY_GRID] = source.supply_frequency
+        self._totals[VOLTAGE_GRID] = source.supply_voltage
         # Pass on the device's own grid (grd) and generation (gen) values, as the
         # myenergi app shows them. Summing CTs can miss a phase when the API leaves
         # one CT out (ectt6 "None"). Keep the CT sum only when the device sends none.
-        if zappi_or_eddi_or_libbi is not None:
-            if zappi_or_eddi_or_libbi.power_grid is not None:
-                self._totals[CT_GRID] = zappi_or_eddi_or_libbi.power_grid
-            if zappi_or_eddi_or_libbi.power_generated is not None:
-                self._totals[CT_GENERATION] = zappi_or_eddi_or_libbi.power_generated
+        if source.power_grid is not None:
+            self._totals[CT_GRID] = source.power_grid
+        if source.power_generated is not None:
+            self._totals[CT_GENERATION] = source.power_generated
 
     def get_power_totals(self):
+        """Power per kind of clamp in W, and the grid voltage and frequency"""
         return self._totals
 
     @property
     def consumption_home(self):
-        """Calculates home power, None without a grid power reading"""
-        # calculation is all generation + grid + battery - device consumption
+        """Home power: grid + generation + battery - charging, None without grid power"""
         if self.power_grid is None:
             return None
         return (
@@ -181,7 +166,7 @@ class MyenergiClient:
 
     @property
     def voltage_grid(self):
-        """Grid frequency"""
+        """Grid voltage"""
         return self._totals.get(VOLTAGE_GRID)
 
     @property
@@ -224,51 +209,41 @@ class MyenergiClient:
         )
         seen = set()
         for grp in self._data:
-            if not grp:
-                continue
-            keys = list(grp.keys())
-            key = keys[0]
-            if len(keys) > 1 and keys[1] == "fwv":
-                self._firmware_version = grp["fwv"]
-            if key not in DEVICE_TYPES:
-                if key == "fwv":
-                    self._firmware_version = grp[key]
-                else:
-                    _LOGGER.debug(f"Unknown device type: {key}")
-                continue
-            devices = grp[key]
-            for device_data in devices:
-                serial = device_data.get("sno")
-                seen.add(serial)
-                existing_device = self.devices.get(serial, None)
-                if existing_device is None:
-                    existing_device = device_factory(
-                        self._connection, key, serial, device_data
-                    )
-                    serial_key = existing_device.prefix + str(
-                        existing_device.serial_number
-                    )
-                    existing_device.name = self.find_device_name(
-                        serial_key,
-                        f"{existing_device.kind}-{existing_device.serial_number}",
-                    )
-                    _LOGGER.debug(
-                        f"Adding {existing_device.kind} {mask_serial(serial)} "
-                        f"(fwv {existing_device.firmware_version})"
-                    )
-                    self.devices[serial] = existing_device
-                else:
-                    _LOGGER.debug(
-                        f"Updating {existing_device.kind} {mask_serial(serial)}"
-                    )
-                    existing_device.data = device_data
-
-                # Update the extra information available on libbi
-                # this is the bit that requires OAuth
-                if existing_device.kind in (LIBBI, ZAPPI):
-                    await existing_device.refresh_extra()
+            self._firmware_version = grp.get("fwv", self._firmware_version)
+            for kind, devices in grp.items():
+                if kind in DEVICE_TYPES:
+                    for device_data in devices:
+                        seen.add(device_data.get("sno"))
+                        await self._update_device(kind, device_data)
+                elif isinstance(devices, list):
+                    # The hub also sends plain values, such as its firmware version
+                    _LOGGER.debug("Unknown device type: %s", kind)
         self._mark_missing(seen)
         self._calculate_totals()
+
+    async def _update_device(self, kind, device_data):
+        """Put new data in a device; a serial seen for the first time gets a new one"""
+        serial = device_data.get("sno")
+        device = self.devices.get(serial)
+        if device is None:
+            device = device_factory(self._connection, kind, serial, device_data)
+            device.name = self.find_device_name(
+                f"{device.prefix}{serial}", f"{kind}-{serial}"
+            )
+            self.devices[serial] = device
+            _LOGGER.debug(
+                "Adding %s %s (fwv %s)",
+                kind,
+                mask_serial(serial),
+                device.firmware_version,
+            )
+        else:
+            _LOGGER.debug("Updating %s %s", kind, mask_serial(serial))
+            device.data = device_data
+
+        # These have settings that need the app login
+        if isinstance(device, (Zappi, Libbi)):
+            await device.refresh_extra()
 
     def _mark_missing(self, seen):
         """Note since when a device is left out, logging each change once."""
@@ -276,26 +251,34 @@ class MyenergiClient:
             if serial in seen:
                 if device.missing_since is not None:
                     _LOGGER.info(
-                        f"{device.kind} {mask_serial(serial)} is back in the myenergi reply"
+                        "%s %s is back in the myenergi reply",
+                        device.kind,
+                        mask_serial(serial),
                     )
                     device.missing_since = None
             elif device.missing_since is None:
                 _LOGGER.info(
-                    f"{device.kind} {mask_serial(serial)} is missing from the myenergi reply"
+                    "%s %s is missing from the myenergi reply",
+                    device.kind,
+                    mask_serial(serial),
                 )
                 device.missing_since = datetime.now(UTC)
 
     async def refresh_history_today(self):
+        """Refresh the energy since midnight UTC"""
         today = datetime.now(UTC)
         today = today.replace(hour=0, minute=0, second=0, microsecond=0)
         return await self.refresh_history(today, 24, HOUR)
 
     async def refresh_history(self, from_date, how_long, resolution):
-        """Refresh history data for eddi and zappi"""
+        """Refresh the energy history of every device but the Harvi, which has none.
+
+        One failing device does not stop the others: its error is raised at the end.
+        """
         await self.get_devices("all", False)
         first_error = None
         for device in self._present_devices():
-            if device.kind == HARVI:
+            if not isinstance(device, MeteredDevice):
                 continue
             try:
                 await device.refresh_history_data(from_date, how_long, resolution)
@@ -324,8 +307,7 @@ class MyenergiClient:
             isinstance(grp, dict) for grp in devices
         ):
             raise unexpected_response(url, devices)
-        data = {"devices": devices, "keys": keys}
-        return data
+        return {"devices": devices, "keys": keys}
 
     async def get_devices(self, kind="all", refresh=True):
         """Fetch devices, all or of a specific kind"""
@@ -335,13 +317,10 @@ class MyenergiClient:
 
     def get_devices_sync(self, kind="all"):
         """Return current devices"""
-        all_devices = list(self.devices.values())
-        if kind == "all":
-            return all_devices
-        return list(filter(lambda d: d.kind == kind, all_devices))
+        return [d for d in self.devices.values() if kind in ("all", d.kind)]
 
     async def show(self):
-        out = ""
+        """Refresh everything and return an overview of the site as text"""
         devices = await self.get_devices()
         await self.refresh_history_today()
         out = f"Site name: {self.site_name}\n"
@@ -365,7 +344,7 @@ class MyenergiClient:
             out = out + f"\t{device.kind.capitalize()}: {device.name}"
             if device.is_vhub_enabled:
                 out = out + " (vhub)"
-            if device.kind != HARVI and device.energy_total is not None:
+            if isinstance(device, MeteredDevice) and device.energy_total is not None:
                 out = out + f"\t{device.energy_total}kWh today\n"
                 for key in device.ct_keys:
                     if key in device.history_data:

@@ -969,3 +969,21 @@ async def test_odd_discovery_reply_is_a_myenergi_error(
 
     with pytest.raises(MyenergiException, match="Unexpected response"):
         await getattr(app_connection, method)()
+
+
+@pytest.mark.parametrize(
+    ("email", "password", "expected"),
+    [(None, None, False), ("me@example.com", "", False), ("me@example.com", "x", True)],
+)
+async def test_has_app_login_needs_email_and_password(email, password, expected):
+    """Half an app login counts as none."""
+    conn = Connection(
+        "10000000", "key", app_email=email, app_password=password, lazy_app_login=True
+    )
+
+    assert conn.has_app_login is expected
+
+
+async def test_an_exception_without_a_code_has_none():
+    """Callers can read `code` of every library exception."""
+    assert WrongCredentials().code is None

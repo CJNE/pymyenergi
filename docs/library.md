@@ -45,6 +45,8 @@ await conn.discoverHubs()  # needed for the tariff
 
 With `lazy_app_login=True` creating the connection does not block, and a failing app login only affects app requests. A Libbi then reports its app settings as `None`. A refused app password is sent once: later app requests raise `WrongAppCredentials` without trying it again, so make a new `Connection` after the user changes it.
 
+`has_app_login` tells whether the connection has an app login.
+
 After that, app requests renew the login token when needed. The library does not store tokens or credentials.
 
 `get`, `post`, `put` and `delete` send a request to the hub API, or to the account API with `oauth=True`. `trpc_get` and `trpc_post` use the app API. See [Backend APIs](api.md).
@@ -100,6 +102,7 @@ await zappi.refresh()
 | `kind`, `name`, `serial_number`, `firmware_version` | About the device. `name` is only set by the client |
 | `data` | The raw API reply |
 | `ct1`, `ct2`, `ct3` | CT clamps, each with `name`, `power` (W) and `phase`. Zappi, Eddi+ and Libbi also have `ct4` to `ct6` |
+| `clamps` | All clamps of the device in a list, CT1 first |
 | `ct_groups` | Power added up per CT name |
 | `missing_since` | UTC time since when the hub's replies leave the device out, `None` when it is there |
 | `is_gone` | `True` once it has been missing for 5 minutes; its values are then left out of the site totals |

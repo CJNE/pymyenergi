@@ -1,17 +1,12 @@
-import logging
 from collections.abc import Hashable
 
 from pymyenergi.connection import Connection
 
 from . import ZAPPI
-from .base_device import BaseDevice
-from .base_device import MeteredDeviceMixin
-from .base_device import SixClampsMixin
+from .base_device import MeteredDevice
 from .base_device import scaled
 from .exceptions import UnsupportedCommand
 from .export_margin import ExportMarginMixin
-
-_LOGGER = logging.getLogger(__name__)
 
 CHARGE_MODES = ["None", "Fast", "Eco", "Eco+", "Stopped"]
 STA_STATUS = ["Unkn0", "Paused", "Unkn2", "Charging", "Boosting", "Completed"]
@@ -105,31 +100,27 @@ PHASE_SETTING = {
 }
 
 
-class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
-    """Zappi Client for myenergi API."""
+class Zappi(ExportMarginMixin, MeteredDevice):
+    """A Zappi, a car charger."""
 
     def __init__(self, connection: Connection, serialno, data=None) -> None:
-        self.history_data = {}
         self.boost_data = {}
-        self._extra_data = {}
         super().__init__(connection, serialno, data)
 
     async def refresh(self):
         """Refresh device data"""
-        self.data = await self.fetch_data()
+        await super().refresh()
         self.boost_data = await self.fetch_boost_data()
 
     async def refresh_extra(self):
-        """Fetch app-only settings, requires app credentials"""
+        """Read the settings that only the app has, if there is an app login"""
         await self._refresh_export_margin()
 
     async def fetch_boost_data(self):
-        """Fetch data from myenergi"""
-        response = await self._connection.get(
+        """Read the boost timers"""
+        return await self._connection.get(
             f"/cgi-boost-time-{self.prefix}{self._serialno}"
         )
-        data = response
-        return data
 
     @property
     def kind(self):
@@ -156,7 +147,7 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     @property
     def status(self):
-        """Current status, one of Paused, Charging or Completed"""
+        """Current status, one of STA_STATUS"""
         return self._name_of("sta", STA_STATUS)
 
     @property
@@ -208,13 +199,8 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     @property
     def plug_status(self):
-        """Plug status, one of EV Disconnected, EV Connected, Waiting for EV, EV Ready to charge, Charging or Fault"""
+        """Plug status, one of PLUG_STATES, "" when it is unknown"""
         return self._name_of("pst", PLUG_STATES, "U") or ""
-
-    @property
-    def priority(self):
-        """Charger priority"""
-        return self._data.get("pri")
 
     @property
     def l1_phase(self):
@@ -278,22 +264,12 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         """Device boosted energy from history data"""
         return self.history_data.get("device_boosted")
 
-    # @property
-    # def boost_start_hour(self):
-    #     """Boost starting at hour ??"""
-    #     return self._data.get("tbh", -1)
-
-    # @property
-    # def boost_start_minute(self):
-    #     """Boost starting at minute ??"""
-    #     return self._data.get("tbm", -1)
-
     @property
     def boost_amount(self):
         """Boost amount of energy to add"""
         return self._data.get("tbk")
 
-    # The following properties are have unknown purpose, names will change once known
+    # Raw values, some of unknown purpose; docs/api-fields.md has what is known
     @property
     def bst(self):
         return self._data.get("bst")
@@ -385,15 +361,7 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         ret = ret + f"Charge when locked     : {self.charge_when_locked}\n"
         ret = ret + f"Charge session allowed : {self.charge_session_allowed}\n"
         ret = ret + "\n"
-        ret = ret + f"CT 1 {self.ct1.name} {self.ct1.power}W\n"
-        ret = ret + f"CT 2 {self.ct2.name} {self.ct2.power}W\n"
-        ret = ret + f"CT 3 {self.ct3.name} {self.ct3.power}W\n"
-        if self.ct4.name != "None":
-            ret = ret + f"CT 4 {self.ct4.name} {self.ct4.power}W\n"
-        if self.ct5.name != "None":
-            ret = ret + f"CT 5 {self.ct5.name} {self.ct5.power}W\n"
-        if self.ct6.name != "None":
-            ret = ret + f"CT 6 {self.ct6.name} {self.ct6.power}W\n"
+        ret = ret + self._show_clamps()
         ret = ret + "\n"
         ret = ret + f"Supply voltage: {self.supply_voltage}V\n"
         ret = ret + f"Line frequency: {self.supply_frequency}Hz\n"
@@ -453,7 +421,7 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         return True
 
     async def stop_boost(self):
-        """Stop charge"""
+        """Stop a running boost"""
         await self._send_mode_command("0-2-0-0000")
         return True
 
@@ -498,7 +466,7 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         return True
 
     async def start_boost(self, amount):
-        """Start boost"""
+        """Start a manual boost of `amount` kWh. Returns False in another mode than Eco or Eco+."""
         # Before the mode check: changing mode would not make boost work
         self._refuse_on_zappi_3()
         if self.charge_mode not in ["Eco", "Eco+"]:
@@ -507,13 +475,13 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         return True
 
     async def start_smart_boost(self, amount, complete_by):
-        """Start smart boost"""
+        """Start a smart boost of `amount` kWh, ready at `complete_by` ("HH:MM")"""
         time = complete_by.replace(":", "")
         await self._send_mode_command(f"0-11-{int(amount)}-{time}")
         return True
 
     async def unlock(self):
-        """Unlock"""
+        """Unlock the Zappi for this session"""
         await self._send_command(f"/cgi-jlock-{self._serialno}-00000010")
         return True
 

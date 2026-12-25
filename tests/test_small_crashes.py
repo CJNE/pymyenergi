@@ -11,7 +11,7 @@ pytestmark = pytest.mark.asyncio
 
 async def test_an_empty_group_in_the_status_reply_is_skipped():
     """It names no device type, so there is nothing to read in it."""
-    conn = AsyncMock(username="10000000", app_email=None, app_password=None)
+    conn = AsyncMock(username="10000000", has_app_login=False)
     conn.get.side_effect = [{"H10000000": []}, [{}, {"harvi": [{"sno": 1}]}]]
     client = MyenergiClient(conn)
 

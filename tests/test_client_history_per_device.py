@@ -9,10 +9,12 @@ from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import TimeoutException
 from pymyenergi.exceptions import WrongCredentials
 
+from . import FakeAppLogin
+
 pytestmark = pytest.mark.asyncio
 
 
-class SiteConnection:
+class SiteConnection(FakeAppLogin):
     """Three Zappis; the history of the first one fails."""
 
     username = "90000009"

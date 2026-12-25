@@ -78,7 +78,7 @@ async def test_unusable_name_keys_give_the_default_name(keys):
             "/cgi-jstatus-": [{"zappi": [{"sno": 12345678}]}],
         }
     )
-    conn.app_email = conn.app_password = None
+    conn.has_app_login = False
     client = MyenergiClient(conn)
 
     await client.refresh()

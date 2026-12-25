@@ -1,18 +1,12 @@
-import logging
-
 from pymyenergi.connection import Connection
 from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import unexpected_response
 
 from . import LIBBI
-from .base_device import BaseDevice
-from .base_device import MeteredDeviceMixin
-from .base_device import SixClampsMixin
+from .base_device import MeteredDevice
 from .base_device import scaled
 from .export_margin import AppRead
 from .export_margin import ExportMarginMixin
-
-_LOGGER = logging.getLogger(__name__)
 
 STATES = {
     0: "Off",
@@ -91,36 +85,33 @@ STATES = {
     252: "Upgrading ARM",
 }
 
+# The app has more modes (capture, charge, match), but those cannot be set
 LIBBI_MODES = ["Stopped", "Normal", "Export"]
 LIBBI_MODE_CONFIG = {
     "Stopped": {"mode_int": 0, "mode_name": "STOP"},
     "Normal": {"mode_int": 1, "mode_name": "BALANCE"},
     "Export": {"mode_int": 5, "mode_name": "DRAIN"},
 }
-"""The myenergi app defines other modes as well (capture, charge, match), but these cannot be set"""
 
 
-class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
-    """Libbi Client for myenergi API."""
+class Libbi(ExportMarginMixin, MeteredDevice):
+    """A Libbi, a home battery."""
 
     def __init__(self, connection: Connection, serialno, data=None) -> None:
-        self.history_data = {}
-        self._extra_data = {}
-        self._app_settings_read = AppRead("libbi app settings", _LOGGER)
+        self._app_settings_read = AppRead("libbi app settings")
         super().__init__(connection, serialno, data)
 
     async def refresh_extra(self):
-        # only refresh this data if we have app credentials
-        if self._connection.app_email and self._connection.app_password:
-            # A failing app login must not stop the hub data from being read
-            if not await self._app_settings_read.run(self._refresh_app_settings):
-                return
-
+        """Read the settings that only the app has, if there is an app login"""
+        if not self._connection.has_app_login:
+            return
+        # After a failure the app is not asked for the export margin either: it
+        # would most likely fail too, and the hub data waits for this
+        if await self._app_settings_read.run(self._refresh_app_settings):
             await self._refresh_export_margin()
 
     async def _refresh_app_settings(self):
         """Read charge from grid and the charge target from the app API."""
-        # check if charge from grid is enabled
         serial = str(self.serial_number)
         url = "/api/AccountAccess/LibbiMode?serialNo=" + serial
         reply = await self._connection.get(url, oauth=True)
@@ -133,7 +124,6 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
             raise unexpected_response(url, reply)
         self._extra_data["charge_from_grid"] = enabled
 
-        # check the target for grid charging
         url = "/api/AccountAccess/" + serial + "/LibbiChargeSetup"
         reply = await self._connection.get(url, oauth=True)
         try:
@@ -154,13 +144,12 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     @property
     def status(self):
-        """Get current known status"""
-        # Unknown code: None, like the Zappi and Eddi
+        """Current status, one of STATES, None for an unknown code"""
         return self._name_of("sta", STATES)
 
     @property
     def local_mode(self):
-        """Get current known status"""
+        """Operating mode as the API names it, see get_mode_description"""
         return self._data.get("lmo")
 
     @property
@@ -174,18 +163,13 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         return self._data.get("soc")
 
     @property
-    def priority(self):
-        """Current priority"""
-        return self._data.get("pri")
-
-    @property
     def battery_size(self):
-        """Battery size in kwh"""
+        """Battery size in kWh"""
         return scaled(self._data.get("mbc"), 1000)
 
     @property
     def inverter_size(self):
-        """Inverter size in kwh"""
+        """Inverter size in kW"""
         return scaled(self._data.get("mic"), 1000)
 
     @property
@@ -215,21 +199,17 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     @property
     def charge_from_grid(self):
-        """Is charging from the grid enabled?"""
-        if self._connection.app_email and self._connection.app_password:
-            return self._extra_data.get("charge_from_grid")
-        else:
+        """Is charging from the grid enabled, None until it has been read"""
+        if not self._connection.has_app_login:
             return None
+        return self._extra_data.get("charge_from_grid")
 
     @property
     def charge_target(self):
         """Libbi charge target in kWh, None until it has been read"""
-        if not (self._connection.app_email and self._connection.app_password):
+        if not self._connection.has_app_login:
             return None
-        target = self._extra_data.get("charge_target")
-        if target is None:
-            return None
-        return target / 1000
+        return scaled(self._extra_data.get("charge_target"), 1000)
 
     @property
     def prefix(self):
@@ -237,9 +217,9 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     def get_mode_description(self, mode: str):
         """Get the mode name as returned by myenergi API. E.g. Normal mode is BALANCE"""
-        for k in LIBBI_MODE_CONFIG:
-            if LIBBI_MODE_CONFIG[k]["mode_name"] == mode:
-                return k
+        for name, config in LIBBI_MODE_CONFIG.items():
+            if config["mode_name"] == mode:
+                return name
         # Only warn about what the Libbi sent, not about the caller's own text
         if mode not in (None, "") and mode == self._data.get("lmo"):
             self._warn_unknown_value("lmo", mode)
@@ -247,11 +227,11 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
 
     async def set_operating_mode(self, mode: str):
         """Set operating mode"""
-        mode_int = LIBBI_MODE_CONFIG[mode.capitalize()]["mode_int"]
+        config = LIBBI_MODE_CONFIG[mode.capitalize()]
         await self._send_command(
-            f"/cgi-libbi-mode-{self.prefix}{self._serialno}-{mode_int}"
+            f"/cgi-libbi-mode-{self.prefix}{self._serialno}-{config['mode_int']}"
         )
-        self._data["lmo"] = LIBBI_MODE_CONFIG[mode.capitalize()]["mode_name"]
+        self._data["lmo"] = config["mode_name"]
         return True
 
     async def _app_write(self, url):
@@ -262,27 +242,25 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
             raise MyenergiException("APP_COMMAND_REFUSED")
 
     async def set_charge_from_grid(self, charge_from_grid: bool):
-        """Set charge from grid"""
-        if self._connection.app_email and self._connection.app_password:
-            await self._app_write(
-                f"/api/AccountAccess/LibbiMode?chargeFromGrid={charge_from_grid}&serialNo={self._serialno}"
-            )
-            self._extra_data["charge_from_grid"] = charge_from_grid
-            return True
-        else:
+        """Set charge from grid. Returns False without an app login."""
+        if not self._connection.has_app_login:
             return False
+        await self._app_write(
+            f"/api/AccountAccess/LibbiMode?chargeFromGrid={charge_from_grid}&serialNo={self._serialno}"
+        )
+        self._extra_data["charge_from_grid"] = charge_from_grid
+        return True
 
     async def set_charge_target(self, charge_target: float):
-        """Set charge target"""
+        """Set charge target in Wh. Returns False without an app login."""
         charge_target = int(charge_target)
-        if self._connection.app_email and self._connection.app_password:
-            await self._app_write(
-                f"/api/AccountAccess/{self._serialno}/TargetEnergy?targetEnergy={charge_target}"
-            )
-            self._extra_data["charge_target"] = charge_target
-            return True
-        else:
+        if not self._connection.has_app_login:
             return False
+        await self._app_write(
+            f"/api/AccountAccess/{self._serialno}/TargetEnergy?targetEnergy={charge_target}"
+        )
+        self._extra_data["charge_target"] = charge_target
+        return True
 
     def show(self, short_format=False):
         """Returns a string with all data in human readable format"""
@@ -304,27 +282,25 @@ class Libbi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
         ret = ret + f"Status: {self.status}\n"
         ret = ret + "Local Mode: " + self.get_mode_description(self.local_mode) + "\n"
         ret = ret + "Charge from Grid: "
-        if self.charge_from_grid is not None:
-            if self.charge_from_grid:
-                ret = ret + "Enabled\n"
-            else:
-                ret = ret + "Disabled\n"
-        else:
+        if self.charge_from_grid is None:
             ret = ret + "<unavailable>\n"
+        elif self.charge_from_grid:
+            ret = ret + "Enabled\n"
+        else:
+            ret = ret + "Disabled\n"
         ret = ret + "Charge target: "
-        if self.charge_target is not None:
-            ret = ret + f"{self.charge_target}kWh\n"
-        else:
+        if self.charge_target is None:
             ret = ret + "<unavailable>\n"
+        else:
+            ret = ret + f"{self.charge_target}kWh\n"
         ret = ret + self._show_export_margin() + "\n"
-        ret = ret + f"CT 1 {self.ct1.name} {self.ct1.power}W phase {self.ct1.phase}\n"
-        ret = ret + f"CT 2 {self.ct2.name} {self.ct2.power}W phase {self.ct2.phase}\n"
-        ret = ret + f"CT 3 {self.ct3.name} {self.ct3.power}W phase {self.ct3.phase}\n"
-        ret = ret + f"CT 4 {self.ct4.name} {self.ct4.power}W phase {self.ct4.phase}\n"
-        ret = ret + f"CT 5 {self.ct5.name} {self.ct5.power}W phase {self.ct5.phase}\n"
-        ret = ret + f"CT 6 {self.ct6.name} {self.ct6.power}W phase {self.ct6.phase}\n"
+        for number, ct in enumerate(self.clamps, start=1):
+            ret = ret + f"CT {number} {ct.name} {ct.power}W phase {ct.phase}\n"
         ret = ret + self._show_energy()
 
-        if not self._connection.app_email or not self._connection.app_password:
-            ret += "No app credentials provided - the above information might not be totally accurate\n"
+        if not self._connection.has_app_login:
+            ret = (
+                ret
+                + "No app credentials provided - the above information might not be totally accurate\n"
+            )
         return ret

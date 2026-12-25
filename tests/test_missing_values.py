@@ -6,6 +6,8 @@ from pymyenergi.eddi import Eddi
 from pymyenergi.libbi import Libbi
 from pymyenergi.zappi import Zappi
 
+from . import FakeAppLogin
+
 MISSING = [
     (Zappi, "charge_mode"),
     (Zappi, "status"),
@@ -38,6 +40,6 @@ def test_a_value_the_device_did_not_send_is_none(device, name, caplog):
 @pytest.mark.parametrize("device", [Zappi, Eddi, Libbi])
 def test_show_works_without_any_values(device):
     """The command line must still print a device that sends little."""
-    conn = type("Conn", (), {"app_email": None, "app_password": None})()
+    conn = FakeAppLogin()
 
     assert "S/N" in device(conn, 10000001).show()

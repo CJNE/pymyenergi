@@ -7,10 +7,12 @@ from pymyenergi.client import MyenergiClient
 from pymyenergi.exceptions import MyenergiException
 from pymyenergi.hub import Hub
 
+from . import FakeAppLogin
+
 pytestmark = pytest.mark.asyncio
 
 
-class MockConnection:
+class MockConnection(FakeAppLogin):
     def __init__(self, app_email="user@example.com", app_password="password"):
         self.app_email = app_email
         self.app_password = app_password
@@ -267,7 +269,7 @@ async def test_get_tariff_is_none_when_no_block_has_bands():
     assert await hub.get_tariff() is None
 
 
-class ReadConnection:
+class ReadConnection(FakeAppLogin):
     """Answers the app reads that Hub.refresh_tariff makes."""
 
     def __init__(self, tariffs=None, hub_id="hub1"):

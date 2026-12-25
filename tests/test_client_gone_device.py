@@ -6,6 +6,8 @@ import pytest
 
 from pymyenergi.client import MyenergiClient
 
+from . import FakeAppLogin
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -18,7 +20,7 @@ def zappi(serial, grid, charging):
     }
 
 
-class SiteConnection:
+class SiteConnection(FakeAppLogin):
     username = "90000009"
     app_email = None
     app_password = None

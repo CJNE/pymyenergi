@@ -60,25 +60,19 @@ class Hub:
 
     async def refresh_tariff(self):
         """Read the energy provider and tariff of the account's first hub."""
-        if not (self._connection.app_email and self._connection.app_password):
+        if not self._connection.has_app_login:
             return
         if not self._connection.hub_id:
             await self._connection.discoverHubs()
-        hub_id = str(self._connection.hub_id)
-
-        provider_url = "/api/AccountAccess/Hubs/EnergyProvider?hubId=" + hub_id
-        reply = await self._connection.get(provider_url, oauth=True)
-        self.energy_provider = _content(reply, provider_url)
-
-        tariff_url = "/api/EnergySetup/GetDualTariffEnergyPrices?hubId=" + hub_id
-        reply = await self._connection.get(tariff_url, oauth=True)
-        tariffs = _content(reply, tariff_url)
+        hub_id = self._connection.hub_id
+        self.energy_provider = await self.current_provider(hub_id)
+        tariffs = await self.price_schedules(hub_id)
 
         # Only save the relevant information, in copies: the reply stays as it was
         self.energy_setup_id = None
         self.energy_setup = None
         tariffsToSave = []
-        for tariff in tariffs or []:
+        for tariff in tariffs:
             if not _is_block(tariff):
                 continue
             if self.energy_setup_id is None:
@@ -96,6 +90,7 @@ class Hub:
     # that handle the account and its tariffs themselves.
 
     async def _read(self, url):
+        """The content of a reply of the account API"""
         reply = await self._connection.get(url, oauth=True)
         return _content(reply, url)
 
@@ -440,7 +435,7 @@ class Hub:
                 }
             )
 
-        if not (self._connection.app_email and self._connection.app_password):
+        if not self._connection.has_app_login:
             return False
 
         await self._connection.post(

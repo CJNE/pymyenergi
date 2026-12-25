@@ -11,8 +11,10 @@ from pymyenergi.hub import Hub
 from pymyenergi.libbi import Libbi
 from pymyenergi.zappi import Zappi
 
+from . import FakeAppLogin
 
-class Conn:
+
+class Conn(FakeAppLogin):
     username = "10000000"
     app_email = None
     app_password = None

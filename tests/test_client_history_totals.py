@@ -1,26 +1,20 @@
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from pymyenergi import LIBBI
 from pymyenergi.client import MyenergiClient
+from pymyenergi.libbi import Libbi
 
 
 def test_history_totals_fall_back_to_libbi():
     """A site with only a Libbi (no vhub) takes its history totals from the Libbi."""
     client = MyenergiClient(AsyncMock())
-    client.devices = {
-        123: SimpleNamespace(
-            kind=LIBBI,
-            is_vhub_enabled=False,
-            is_gone=False,
-            history_data={
-                "generated": 1.5,
-                "grid_import": 2.0,
-                "grid_export": 3.0,
-                "device_green": 4.0,
-            },
-        )
+    libbi = Libbi(AsyncMock(), 123)
+    libbi.history_data = {
+        "generated": 1.5,
+        "grid_import": 2.0,
+        "grid_export": 3.0,
+        "device_green": 4.0,
     }
+    client.devices = {123: libbi}
 
     client._calculate_history_totals()
 

@@ -4,7 +4,7 @@ from pymyenergi.zappi import Zappi
 
 
 def make_zappi(data):
-    return Zappi(MagicMock(app_email=None, app_password=None), 1, data)
+    return Zappi(MagicMock(has_app_login=False), 1, data)
 
 
 # A Zappi that sends no boost minute and no boost amount (issue #19)
