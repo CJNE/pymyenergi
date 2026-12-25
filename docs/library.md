@@ -147,6 +147,8 @@ The API has no energy history for a Harvi. `energy_total` and `energy_green` (Za
 | `cancel_smartregs_charge_delay()` | Cancel the smart charging delay |
 | `set_export_margin(watts)` | 0 to 10000 in steps of 50. Needs the app login |
 
+Methods that take a number, also on the Eddi and Libbi, accept an `int`, a `float` or text such as `"30"`. They send a whole number, so a fraction of a `float` is cut off.
+
 A Zappi 3 [accepts some commands and ignores them](https://github.com/CJNE/ha-myenergi/issues/944). The library does not send those, and raises `UnsupportedCommand`: changing the mode, stopping, starting or stopping a boost or smart boost, and the phase setting. Asking for the mode it is already in succeeds. Controlling a Zappi 3 is not supported yet.
 
 ### Eddi

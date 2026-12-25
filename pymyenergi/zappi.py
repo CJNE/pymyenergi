@@ -446,7 +446,7 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         self._data["zmo"] = mode_int
         return True
 
-    async def set_minimum_green_level(self, level: int | str) -> bool:
+    async def set_minimum_green_level(self, level: float | str) -> bool:
         """Set minimum green level 0-100"""
         level = int(level)
         if not 0 <= level <= 100:
@@ -471,7 +471,7 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         self._data["phaseSetting"] = PHASES_STRINGS[phase]
         return True
 
-    async def start_boost(self, amount: int | str) -> bool:
+    async def start_boost(self, amount: float | str) -> bool:
         """Start a manual boost of `amount` kWh. Returns False in another mode than Eco or Eco+."""
         # Before the mode check: changing mode would not make boost work
         self._refuse_on_zappi_3()
@@ -480,7 +480,7 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         await self._send_mode_command(f"0-10-{int(amount)}-0000")
         return True
 
-    async def start_smart_boost(self, amount: int | str, complete_by: str) -> bool:
+    async def start_smart_boost(self, amount: float | str, complete_by: str) -> bool:
         """Start a smart boost of `amount` kWh, ready at `complete_by` ("HH:MM")"""
         time = complete_by.replace(":", "")
         await self._send_mode_command(f"0-11-{int(amount)}-{time}")
