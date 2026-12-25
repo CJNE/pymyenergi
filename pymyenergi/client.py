@@ -51,6 +51,19 @@ def device_factory(
     raise ValueError(f"Unsupported device type {kind}")
 
 
+def _is_device_group(group: Any) -> bool:
+    """Whether a part of the status reply holds a list of objects per device kind"""
+    if not isinstance(group, dict):
+        return False
+    for kind in DEVICE_TYPES:
+        devices = group.get(kind, [])
+        if not isinstance(devices, list):
+            return False
+        if not all(isinstance(device, dict) for device in devices):
+            return False
+    return True
+
+
 class MyenergiClient:
     """All devices of a myenergi hub, and the totals of the site."""
 
@@ -305,9 +318,7 @@ class MyenergiClient:
                 raise unexpected_response(url, keys)
         url = "/cgi-jstatus-*"
         devices = await self._connection.get(url)
-        if not isinstance(devices, list) or not all(
-            isinstance(grp, dict) for grp in devices
-        ):
+        if not isinstance(devices, list) or not all(map(_is_device_group, devices)):
             raise unexpected_response(url, devices)
         return {"devices": devices, "keys": keys}
 
