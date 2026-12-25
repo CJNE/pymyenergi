@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from time import monotonic
 
@@ -7,6 +8,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # Seconds between reads of app settings. They only change when someone changes them.
 APP_SETTINGS_INTERVAL = 300
+# Seconds a background read may take, retries included. The hub data waits for it.
+APP_READ_TIMEOUT = 10
 
 
 def app_read_due(read_at):
@@ -28,15 +31,21 @@ class AppRead:
         self._has_failed = False
 
     async def run(self, read):
-        """Await `read()` if it is due. Returns False if it failed just now."""
+        """Await `read()` if it is due. Returns False if it failed just now.
+
+        A read that takes longer than APP_READ_TIMEOUT counts as failed.
+        """
         if not app_read_due(self._read_at):
             return True
         self._read_at = monotonic()
         try:
-            await read()
-        except MyenergiException as e:
+            async with asyncio.timeout(APP_READ_TIMEOUT):
+                await read()
+        except (MyenergiException, TimeoutError) as e:
             level = logging.DEBUG if self._has_failed else logging.WARNING
-            self._logger.log(level, f"Could not fetch the {self._what}: {e}")
+            # asyncio's TimeoutError has no text
+            reason = str(e) or "no answer in time"
+            self._logger.log(level, f"Could not fetch the {self._what}: {reason}")
             self._has_failed = True
             return False
         self._has_failed = False
