@@ -108,7 +108,7 @@ class ExportMarginMixin(BaseDevice):
             return "Export margin: <unavailable>"
         return f"Export margin: {self.export_margin}W"
 
-    async def set_export_margin(self, margin: float | str) -> bool:
+    async def set_export_margin(self, margin: int) -> bool:
         """Set export margin in W, 0-10000 in steps of 50. Requires app credentials"""
         margin = int(margin)
         if margin < 0 or margin > 10000 or margin % 50 != 0:

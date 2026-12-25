@@ -69,8 +69,8 @@ async def run_zappi(action, arg):
     ("action", "arg", "message"),
     [
         ("mode", "none", "one of Fast, Eco, Eco+, Stopped"),
-        ("priority", "high", "invalid literal"),
-        ("mingreen", "lots", "invalid literal"),
+        ("priority", "high", "A priority must be specified"),
+        ("mingreen", "lots", "A minimum green level must be provided"),
         ("mingreen", "101", "0-100"),
     ],
 )

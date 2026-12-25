@@ -100,11 +100,11 @@ def one_of(names: Iterable[str], args: Namespace, what: str) -> str:
     return args.arg[0].lower()
 
 
-def number(args: Namespace, message: str) -> str:
-    """The first argument if it is a whole number. Exits with `message` otherwise."""
-    if not args.arg or not args.arg[0].isnumeric():
+def number(args: Namespace, message: str, position: int = 0) -> int:
+    """An argument as a whole number. Exits with `message` if it is not one."""
+    if len(args.arg) <= position or not args.arg[position].isdecimal():
         sys.exit(message)
-    return args.arg[0]
+    return int(args.arg[position])
 
 
 async def device_action(device: Any, args: Namespace, has_app_login: bool) -> None:
@@ -126,11 +126,10 @@ async def device_action(device: Any, args: Namespace, has_app_login: bool) -> No
             for key, kwh in energy.items():
                 print(f"{key}: {kwh}kWh")
     elif args.action == "priority":
-        if not args.arg:
-            sys.exit("A priority must be specified, a number")
-        if not await device.set_priority(args.arg[0]):
+        priority = number(args, "A priority must be specified, a number")
+        if not await device.set_priority(priority):
             sys.exit("Could not set device priority")
-        print(f"Device priority was set to {args.arg[0]}")
+        print(f"Device priority was set to {priority}")
     elif args.action == "exportmargin":
         margin = number(args, "The export margin must be specified in W")
         if not await device.set_export_margin(margin):
@@ -157,22 +156,20 @@ async def zappi_action(zappi: Zappi, args: Namespace) -> None:
         await zappi.set_charge_mode(mode)
         print(f"Charging was set to {mode.capitalize()}")
     elif args.action == "mingreen":
-        if not args.arg:
-            sys.exit("A minimum green level must be provided")
-        await zappi.set_minimum_green_level(args.arg[0])
-        print(f"Minimum green level was set to {args.arg[0]}")
+        level = number(args, "A minimum green level must be provided, 0-100")
+        await zappi.set_minimum_green_level(level)
+        print(f"Minimum green level was set to {level}")
     elif args.action == "boost":
-        if not args.arg:
-            sys.exit("The boost amount must be specified, in kWh")
-        if not await zappi.start_boost(args.arg[0]):
+        amount = number(args, "The boost amount must be specified, in whole kWh")
+        if not await zappi.start_boost(amount):
             sys.exit("Could not start boost, charge mode must be Eco or Eco+")
-        print(f"Start boosting with {args.arg[0]}kWh")
+        print(f"Start boosting with {amount}kWh")
     elif args.action == "smart-boost":
+        missing = "The boost amount (kWh) and the time to complete by must be specified"
         if len(args.arg) < 2:
-            sys.exit(
-                "The boost amount (kWh) and the time to complete by must be specified"
-            )
-        amount, complete_by = args.arg[:2]
+            sys.exit(missing)
+        amount = number(args, "The boost amount must be specified, in whole kWh")
+        complete_by = args.arg[1]
         if not await zappi.start_smart_boost(amount, complete_by):
             sys.exit("Could not start smart boost, charge mode must be Eco or Eco+")
         print(f"Start smart boosting with {amount}kWh complete by {complete_by}")
@@ -192,11 +189,10 @@ async def eddi_action(eddi: Eddi, args: Namespace) -> None:
         print(f"Operating mode was set to {mode.capitalize()}")
     elif args.action == "boost":
         target = one_of(BOOST_TARGETS, args, "A boost target and time")
-        if len(args.arg) < 2:
-            sys.exit("The boost time must be specified, in minutes")
-        if not await eddi.manual_boost(target, args.arg[1]):
+        minutes = number(args, "The boost time must be specified, in whole minutes", 1)
+        if not await eddi.manual_boost(target, minutes):
             sys.exit("Could not start boost")
-        print(f"Start boosting {target} for {args.arg[1]} minutes")
+        print(f"Start boosting {target} for {minutes} minutes")
     elif args.action == "heaterpriority":
         target = one_of(BOOST_TARGETS, args, "A priority target")
         if not await eddi.set_heater_priority(target):
@@ -217,7 +213,7 @@ async def libbi_action(libbi: Libbi, args: Namespace) -> None:
         print(f"Charge from grid was set to {allowed.capitalize()}")
     elif args.action == "chargetarget":
         target = number(args, "The charge target must be specified in Wh")
-        if not await libbi.set_charge_target(int(target)):
+        if not await libbi.set_charge_target(target):
             sys.exit("Could not set charge target, an app login is needed")
         print(f"Charge target was set to {target}Wh")
 
