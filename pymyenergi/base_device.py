@@ -30,6 +30,11 @@ MISSING_DEVICE_GRACE = timedelta(minutes=5)
 # The hub sends energy in joules (watt seconds)
 JOULES_PER_KWH = 3_600_000
 
+# The field cmt counts up while myenergi sends a command to the device. It is 0
+# for a moment when a new command follows one that is still being sent.
+COMMAND_STATUS = dict.fromkeys(range(253), "Sending") | {253: "Failed", 254: "Done"}
+NO_COMMAND = 255
+
 
 class CT:
     """A current transformer (CT) clamp"""
@@ -497,6 +502,17 @@ class MeteredDevice(BaseDevice):
     def ct6(self) -> CT:
         """Current transformer 6"""
         return self._create_ct(6)
+
+    @property
+    def command_status(self) -> str | None:
+        """What became of the last command: Sending, Done or Failed
+
+        There is one status per device. Until a new command is on its way, it is
+        still about the previous one. None if there was no command, or it is unknown.
+        """
+        if self._int("cmt") == NO_COMMAND:
+            return None
+        return self._name_of("cmt", COMMAND_STATUS)
 
     @property
     def priority(self) -> int | None:

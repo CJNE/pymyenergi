@@ -117,6 +117,8 @@ await zappi.refresh()
 
 The API has no energy history for a Harvi. `energy_total` and `energy_green` (Zappi, Eddi, Libbi) are `None` until history is read.
 
+`command_status` (Zappi, Eddi, Libbi) is what became of the last command: `Sending`, `Done` or `Failed`. After a new command it can still be about the previous one for a while.
+
 ### Zappi
 
 | Property | Meaning |

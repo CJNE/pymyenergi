@@ -166,7 +166,7 @@ A refused command is HTTP 200 too, with a `status` other than 0:
 
 The library then raises `MyenergiException` with the message `COMMAND_REFUSED_<status>`. Our best assumption is that every command answers like this, but only replies to the Zappi mode command have been recorded. If you have an Eddi or Libbi, please [help confirm](#help-confirm-the-commands) it.
 
-Whether the device carried it out shows later in the status field [`cmt`](api-fields.md#command-result-cmt). The library does not check that field.
+Whether the device carried it out shows later in the status field [`cmt`](api-fields.md#command-result-cmt). The library gives it as `command_status`, but does not wait for it.
 
 #### Zappi
 
