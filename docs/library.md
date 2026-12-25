@@ -61,13 +61,13 @@ print(client.power_grid, client.energy_imported)
 | Method | What it does |
 | --- | --- |
 | `refresh()` | Read all devices, and the app settings when there is an app login |
-| `refresh_history_today()` | Read energy since midnight UTC |
+| `refresh_history_today()` | Read energy since midnight UTC. If one device fails, the others are still read and the error is raised afterwards |
 | `refresh_history(from_date, how_long, resolution)` | Read energy from a UTC date, for a number of `"hour"` or `"minute"` steps |
 | `get_devices(kind="all", refresh=True)` | Refresh, then return the devices. `refresh=False` uses the last data |
 | `get_devices_sync(kind="all")` | Return the devices of the last refresh |
 | `get_power_totals()` | Return all site totals as a dictionary |
 
-A device that is missing from a reply is kept, with its last values, and updated again when it returns. `missing_since` tells since when. This is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
+A device that is missing from a reply is kept, with its last values, and updated again when it returns. `missing_since` tells since when. After 5 minutes its values are left out of the site totals. Keeping the device is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
 
 `client.hub` is the [Hub](#hub), which holds the tariff. `refresh()` does not read it.
 
@@ -99,7 +99,7 @@ await zappi.refresh()
 | --- | --- |
 | `kind`, `name`, `serial_number`, `firmware_version` | About the device. `name` is only set by the client |
 | `data` | The raw API reply |
-| `ct1`, `ct2`, `ct3` | CT clamps, each with `name`, `power` (W) and `phase`. Zappi and Libbi also have `ct4` to `ct6` |
+| `ct1`, `ct2`, `ct3` | CT clamps, each with `name`, `power` (W) and `phase`. Zappi, Eddi+ and Libbi also have `ct4` to `ct6` |
 | `ct_groups` | Power added up per CT name |
 | `missing_since` | UTC time since when the hub's replies leave the device out, `None` when it is there |
 | `is_vhub_enabled` | The device has a built-in hub that is in use |

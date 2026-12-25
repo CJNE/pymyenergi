@@ -1,8 +1,12 @@
 import logging
 from datetime import UTC
 from datetime import datetime
+from datetime import timedelta
 
 from pymyenergi.connection import Connection
+from pymyenergi.exceptions import MyenergiException
+from pymyenergi.exceptions import TimeoutException
+from pymyenergi.exceptions import WrongCredentials
 from pymyenergi.exceptions import mask_serial
 from pymyenergi.exceptions import register_serials
 from pymyenergi.exceptions import unexpected_response
@@ -27,6 +31,9 @@ from .libbi import Libbi
 from .zappi import Zappi
 
 _LOGGER = logging.getLogger(__name__)
+
+# A device may miss a reply; after this long its old values are left out of totals
+MISSING_DEVICE_GRACE = timedelta(minutes=5)
 
 
 def device_factory(conn, kind, serial, data=None):
@@ -73,9 +80,18 @@ class MyenergiClient:
         """Hub firmware version"""
         return self._firmware_version
 
+    def _present_devices(self):
+        """The devices with values recent enough to use in totals."""
+        gone_before = datetime.now(UTC) - MISSING_DEVICE_GRACE
+        return [
+            device
+            for device in self.get_devices_sync()
+            if device.missing_since is None or device.missing_since > gone_before
+        ]
+
     def _calculate_history_totals(self):
         """Calculate history data totals"""
-        devices = self.get_devices_sync()
+        devices = self._present_devices()
         energy_keys = ["generated", "grid_import", "grid_export"]
         self._history_totals = {}
         zappi_or_eddi_or_libbi = None
@@ -96,15 +112,14 @@ class MyenergiClient:
 
     def _calculate_totals(self):
         """Calculate current data totals"""
-        devices = self.get_devices_sync()
+        devices = self._present_devices()
         self._totals = {}
         zappi_or_eddi_or_libbi = None
         self._totals[CT_GRID] = None
         self._totals[CT_GENERATION] = None
         for device in devices:
-            clamps = [device.ct1, device.ct2]
-            if device.kind in [ZAPPI, HARVI, LIBBI]:
-                clamps.append(device.ct3)
+            # Every device has CT1 to CT3
+            clamps = [device.ct1, device.ct2, device.ct3]
             if device.kind in [ZAPPI, EDDI, LIBBI]:
                 clamps += [device.ct4, device.ct5, device.ct6]
             for clamp in clamps:
@@ -284,12 +299,21 @@ class MyenergiClient:
 
     async def refresh_history(self, from_date, how_long, resolution):
         """Refresh history data for eddi and zappi"""
-        devices = await self.get_devices("all", False)
-        for device in devices:
+        await self.get_devices("all", False)
+        first_error = None
+        for device in self._present_devices():
             if device.kind == HARVI:
                 continue
-            await device.refresh_history_data(from_date, how_long, resolution)
+            try:
+                await device.refresh_history_data(from_date, how_long, resolution)
+            except (TimeoutException, WrongCredentials):
+                # The other devices would fail the same way
+                raise
+            except MyenergiException as err:
+                first_error = first_error or err
         self._calculate_history_totals()
+        if first_error is not None:
+            raise first_error
 
     async def fetch_data(self):
         """Fetch data from myenergi"""
