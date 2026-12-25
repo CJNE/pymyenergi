@@ -7,12 +7,14 @@ pence or cents per kWh.
 """
 
 from datetime import UTC
+from datetime import date
 from datetime import datetime
 from datetime import time
 from datetime import timedelta
 from datetime import timezone as fixed_offset
 from typing import NamedTuple
 
+from .exceptions import MyenergiException
 from .hub import _is_block
 from .hub import _is_number
 
@@ -34,6 +36,11 @@ def _with_offset(moment):
     wrong in the hour that comes twice when the clock goes back.
     """
     return moment.astimezone(fixed_offset(moment.utcoffset()))
+
+
+def _as_date(day):
+    """A date, also when given as "YYYY-MM-DD" text."""
+    return date.fromisoformat(day) if isinstance(day, str) else day
 
 
 def _prices(day, timezone, price_at):
@@ -59,7 +66,15 @@ def _prices(day, timezone, price_at):
 
 
 def prices_from_schedules(schedules, day, timezone):
-    """The half-hour prices of a day from Hub.price_schedules()."""
+    """The half-hour prices of a day from Hub.price_schedules().
+
+    `day` is a date or a "YYYY-MM-DD" string.
+    """
+    day = _as_date(day)
+    if schedules is None:
+        schedules = []
+    if not isinstance(schedules, list):
+        raise MyenergiException("Price schedules are not a list")
     # myenergi counts Sunday as 0
     weekday = day.isoweekday() % 7
     bands = []
@@ -79,9 +94,23 @@ def prices_from_schedules(schedules, day, timezone):
 
 
 def prices_from_intervals(reply, day, timezone):
-    """The half-hour prices of a day from the reply of Hub.price_intervals()."""
+    """The half-hour prices of a day from the reply of Hub.price_intervals().
+
+    `day` is a date or a "YYYY-MM-DD" string.
+    """
+    day = _as_date(day)
+    # Hub.price_intervals() gives {} when there is no reply
+    if reply is None or reply == {}:
+        return []
+    if not isinstance(reply, dict) or "energyPrices" not in reply:
+        raise MyenergiException("Reply without energyPrices")
+    rows = reply["energyPrices"]
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise MyenergiException("energyPrices is not a list")
     values = {}
-    for interval in (reply or {}).get("energyPrices") or []:
+    for interval in rows:
         try:
             start = datetime.fromisoformat(interval["validFrom"])
         except (KeyError, TypeError, ValueError):

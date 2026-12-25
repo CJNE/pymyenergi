@@ -237,7 +237,7 @@ else:
     prices = prices_from_intervals(reply, day, timezone)
 ```
 
-Each price has a `start` and `end` with their UTC offset, and a `value` as myenergi sends it. Prices are per half hour. A half hour without a price is left out. When the clock changes, the day has 46 or 50 half hours.
+Each price has a `start` and `end` with their UTC offset, and a `value` as myenergi sends it. Prices are per half hour. `day` is a date or a `"YYYY-MM-DD"` string. A half hour without a price is left out; a reply of the wrong kind raises `MyenergiException`. When the clock changes, the day has 46 or 50 half hours.
 
 > [!NOTE]
 > The times of myenergi have no timezone and are taken as local time. How a dynamic tariff looks on a day when the clock changes was not checked.

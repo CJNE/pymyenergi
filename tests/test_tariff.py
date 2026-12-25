@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from pymyenergi.exceptions import MyenergiException
 from pymyenergi.tariff import Price
 from pymyenergi.tariff import prices_from_intervals
 from pymyenergi.tariff import prices_from_schedules
@@ -174,3 +175,38 @@ def test_one_price_matches_any_moment_when_the_clock_goes_back():
 
     assert [p.start.isoformat() for p in now] == ["2026-10-25T02:00:00+01:00"]
     assert all(p.start < p.end for p in prices)
+
+
+def test_day_as_text():
+    """The day is accepted as text too, as Hub.price_intervals() does."""
+    day = FRIDAY.isoformat()
+
+    assert prices_from_schedules(
+        EVERY_DAY, day, AMSTERDAM
+    ) == prices_from_schedules(EVERY_DAY, FRIDAY, AMSTERDAM)
+    assert prices_from_intervals(
+        reply(intervals(FRIDAY)), day, AMSTERDAM
+    ) == prices_from_intervals(reply(intervals(FRIDAY)), FRIDAY, AMSTERDAM)
+
+
+@pytest.mark.parametrize("schedules", [{"message": "error"}, "error", 5, False])
+def test_wrong_schedules_reply_is_an_error(schedules):
+    """A reply that is not a list of schedules is reported, not read as no prices."""
+    with pytest.raises(MyenergiException):
+        prices_from_schedules(schedules, FRIDAY, AMSTERDAM)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [[], [{}], "error", 5, {"message": "error"}, {"energyPrices": "error"}],
+)
+def test_wrong_intervals_reply_is_an_error(answer):
+    """A reply without a list of prices is reported, not read as no prices."""
+    with pytest.raises(MyenergiException):
+        prices_from_intervals(answer, FRIDAY, AMSTERDAM)
+
+
+def test_no_schedules_means_no_prices():
+    """No stored schedule gives no prices."""
+    assert prices_from_schedules(None, FRIDAY, AMSTERDAM) == []
+    assert prices_from_schedules([], FRIDAY, AMSTERDAM) == []
