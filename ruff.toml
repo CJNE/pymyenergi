@@ -12,6 +12,7 @@ select = [
   "B",    # bugbear: likely bugs
   "UP",   # pyupgrade: modern Python syntax
   "ASYNC",# blocking calls inside async code
+  "G",    # log messages with %s, only built when they are logged
 ]
 ignore = [
   "E501",  # long lines are left to the formatter
