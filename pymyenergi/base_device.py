@@ -94,6 +94,8 @@ class BaseDevice(ABC):
     """Base class for myenergi devices"""
 
     _ct_count = 3
+    # From when the energy in history_data counts, None until it has been read
+    history_start = None
 
     def __init__(self, connection: Connection, serialno, data=None) -> None:
         self._connection = connection
@@ -394,6 +396,7 @@ class BaseDevice(ABC):
         self.history_data = await self.fetch_history_data(
             from_date, how_long, resolution
         )
+        self.history_start = from_date
 
     async def refresh(self):
         """Refresh device data"""
