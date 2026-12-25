@@ -76,6 +76,7 @@ class MyenergiClient:
         self._totals: dict[str, Any] = {}
         self._history_totals: dict[str, float | None] = {}
         self._firmware_version = ""
+        self._warned_no_serial = False
 
     @property
     def site_name(self) -> str:
@@ -235,13 +236,22 @@ class MyenergiClient:
             for kind, devices in grp.items():
                 if kind in DEVICE_TYPES:
                     for device_data in devices:
-                        seen.add(device_data.get("sno"))
+                        if device_data.get("sno") is None:
+                            self._warn_no_serial(kind)
+                            continue
+                        seen.add(device_data["sno"])
                         await self._update_device(kind, device_data)
                 elif isinstance(devices, list):
                     # The hub also sends plain values, such as its firmware version
                     _LOGGER.debug("Unknown device type: %s", kind)
         self._mark_missing(seen)
         self._calculate_totals()
+
+    def _warn_no_serial(self, kind: str) -> None:
+        """Warn once about a device that cannot be told apart from others."""
+        if not self._warned_no_serial:
+            self._warned_no_serial = True
+            _LOGGER.warning("Left out a %s without a serial number", kind)
 
     async def _update_device(self, kind: str, device_data: dict[str, Any]) -> None:
         """Put new data in a device; a serial seen for the first time gets a new one"""
