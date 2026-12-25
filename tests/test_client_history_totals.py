@@ -1,3 +1,5 @@
+from datetime import UTC
+from datetime import datetime
 from unittest.mock import AsyncMock
 
 from pymyenergi.client import MyenergiClient
@@ -14,9 +16,11 @@ def test_history_totals_fall_back_to_libbi():
         "grid_export": 3.0,
         "device_green": 4.0,
     }
+    midnight = datetime(2026, 1, 5, tzinfo=UTC)
+    libbi.history_start = midnight
     client.devices = {123: libbi}
 
-    client._calculate_history_totals()
+    client._calculate_history_totals(midnight)
 
     assert client.energy_generated == 1.5
     assert client.energy_imported == 2.0

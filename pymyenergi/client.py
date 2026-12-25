@@ -83,14 +83,21 @@ class MyenergiClient:
         """The devices with values recent enough to use in totals."""
         return [device for device in self.get_devices_sync() if not device.is_gone]
 
-    def _calculate_history_totals(self) -> None:
-        """Take the site's energy from one device: each one reports the whole site"""
+    def _calculate_history_totals(self, from_date: datetime) -> None:
+        """Take the site's energy from one device: each one reports the whole site.
+
+        A source whose history does not start at `from_date` (it could not be read
+        on a new day) gives no totals. Another device is not used instead: its
+        green energy differs, and switching back would count energy twice.
+        """
         devices = [d for d in self._present_devices() if isinstance(d, MeteredDevice)]
         self._history_totals = {}
         if not devices:
             return
         # The device that acts as the hub, otherwise the first one
         source = next((d for d in devices if d.is_vhub_enabled), devices[0])
+        if source.history_start != from_date:
+            return
         for key in ("generated", "grid_import", "grid_export"):
             self._history_totals[key] = source.history_data.get(key)
         self._history_totals["green"] = source.history_data.get("device_green")
@@ -279,17 +286,19 @@ class MyenergiClient:
         """
         await self.get_devices("all", False)
         first_error = None
-        for device in self._present_devices():
-            if not isinstance(device, MeteredDevice):
-                continue
-            try:
-                await device.refresh_history_data(from_date, how_long, resolution)
-            except (TimeoutException, WrongCredentials):
-                # The other devices would fail the same way
-                raise
-            except MyenergiException as err:
-                first_error = first_error or err
-        self._calculate_history_totals()
+        try:
+            for device in self._present_devices():
+                if not isinstance(device, MeteredDevice):
+                    continue
+                try:
+                    await device.refresh_history_data(from_date, how_long, resolution)
+                except (TimeoutException, WrongCredentials):
+                    # The other devices would fail the same way
+                    raise
+                except MyenergiException as err:
+                    first_error = first_error or err
+        finally:
+            self._calculate_history_totals(from_date)
         if first_error is not None:
             raise first_error
 
