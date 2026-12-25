@@ -87,7 +87,7 @@ async def test_zappi_3_command_it_ignores_raises(command, args):
     connection = AsyncMock()
     zappi = Zappi(connection, 16042300, {"fwv": "5500S5.826", "zmo": 3})
 
-    with pytest.raises(UnsupportedCommand, match="Zappi 3"):
+    with pytest.raises(UnsupportedCommand, match="does not support this command"):
         await getattr(zappi, command)(*args)
 
     connection.get.assert_not_awaited()

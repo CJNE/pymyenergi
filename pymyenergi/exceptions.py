@@ -105,7 +105,7 @@ class WrongAppCredentials(WrongCredentials):
 
 
 class UnsupportedCommand(MyenergiException):
-    """The device ignores this command, so it was not sent."""
+    """The device does not support this command, so it was not sent."""
 
     pass
 

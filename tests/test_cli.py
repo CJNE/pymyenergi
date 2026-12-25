@@ -286,13 +286,13 @@ async def test_unsupported_action_exits_with_the_reason(
     action, arg, method, libbi, capsys
 ):
     """A command the device ignores ends with one line saying so, not a traceback."""
-    error = UnsupportedCommand("A Zappi 3 ignores this command")
+    error = UnsupportedCommand("This device does not support this command")
     setattr(libbi, method, AsyncMock(side_effect=error))
 
     with pytest.raises(SystemExit) as exit_:
         await main(arguments("zappi", action, arg))
 
-    assert exit_.value.code == "A Zappi 3 ignores this command"
+    assert exit_.value.code == "This device does not support this command"
     assert capsys.readouterr().out == ""
 
 

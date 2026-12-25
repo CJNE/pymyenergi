@@ -285,7 +285,7 @@ except MyenergiException as err:
 | `APP_LOGIN_REFUSED`, `APP_LOGIN_REFUSED: ...` | The app login needs the user: wrong password, MFA or a forced password change |
 | `APP_LOGIN_ERROR: ...` | Signing in or renewing the app login failed, try again later |
 | `COMMAND_REFUSED_<status>` | The hub refused a command |
-| `A Zappi 3 ignores this command` | Raised as `UnsupportedCommand`. Nothing was sent |
+| `This device does not support this command` | Raised as `UnsupportedCommand`. Nothing was sent |
 | `HUB_REPLY_NOT_JSON`, `APP_REPLY_NOT_JSON`, `APP_REPLY_UNEXPECTED`, `Unexpected response from ...` | The API answered something else than expected |
 
 The export margin of a Zappi or Libbi is optional: if reading it fails, even because the app login is refused, `refresh()` logs a warning and keeps the last value.
