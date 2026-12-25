@@ -13,6 +13,7 @@ import pytest
 from pymyenergi.cli import cli
 from pymyenergi.cli import main
 from pymyenergi.exceptions import UnsupportedCommand
+from pymyenergi.exceptions import WrongAppCredentials
 
 
 def arguments(command, action=None, arg=(), serial="24047164"):
@@ -360,3 +361,31 @@ async def test_export_margin_with_skip_oauth_says_a_login_is_needed(libbi):
         await main(args)
 
     assert "App credentials are required" in str(exit_.value)
+
+
+@pytest.mark.asyncio
+async def test_a_refused_app_login_is_explained():
+    """A wrong app password gives one line, not a traceback."""
+    refused = WrongAppCredentials("APP_LOGIN_REFUSED")
+
+    with (
+        patch("pymyenergi.cli.Connection", side_effect=refused),
+        pytest.raises(SystemExit) as exit_,
+    ):
+        await main(arguments("zappi", "show"))
+
+    assert exit_.value.code == "Wrong app email or password (APP_LOGIN_REFUSED)"
+
+
+@pytest.mark.asyncio
+async def test_an_eddi_target_may_have_capitals():
+    """Capitals do not matter, as for the modes."""
+    eddi = AsyncMock()
+
+    with (
+        patch("pymyenergi.cli.Connection"),
+        patch("pymyenergi.cli.device_factory", return_value=eddi),
+    ):
+        await main(arguments("eddi", "boost", ["Heater1", "20"]))
+
+    eddi.manual_boost.assert_awaited_once_with("heater1", "20")

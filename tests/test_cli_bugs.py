@@ -157,3 +157,10 @@ async def test_overview_leaves_out_energy_that_was_not_read():
 
     assert "Zappi" in out
     assert "NonekWh today" not in out.split("Devices:")[1]
+
+
+def test_the_remaining_boost_time_of_an_eddi_is_in_seconds():
+    """The Eddi sends the time in seconds, so it must not read as minutes."""
+    eddi = Eddi(Conn(), 10000001, {"bsm": 1, "rbt": 1200})
+
+    assert "Boosting, 1200 seconds left" in eddi.show()
