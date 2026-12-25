@@ -36,6 +36,11 @@ def intervals(day, count=48):
     ]
 
 
+def reply(rows):
+    """The reply of Hub.price_intervals()."""
+    return {"energyPrices": rows, "currency": "cent"}
+
+
 def test_schedule_gives_a_price_for_every_half_hour():
     """A saved schedule becomes 48 half hours with the timezone of the home."""
     prices = prices_from_schedules(EVERY_DAY, FRIDAY, AMSTERDAM)
@@ -92,7 +97,7 @@ def test_malformed_schedule_has_no_prices(schedules):
 
 def test_dynamic_prices_keep_their_value_and_get_a_timezone():
     """The times of myenergi have no timezone: they are the wall clock of the home."""
-    prices = prices_from_intervals(intervals(FRIDAY), FRIDAY, AMSTERDAM)
+    prices = prices_from_intervals(reply(intervals(FRIDAY)), FRIDAY, AMSTERDAM)
 
     assert [price.value for price in prices] == [float(row) for row in range(48)]
     assert prices[3].start.isoformat() == "2026-12-25T01:30:00+01:00"
@@ -103,7 +108,7 @@ def test_dynamic_prices_of_another_day_are_left_out():
     """Only the day asked for is returned."""
     rows = intervals(FRIDAY) + intervals(SUNDAY)
 
-    prices = prices_from_intervals(rows, SUNDAY, AMSTERDAM)
+    prices = prices_from_intervals(reply(rows), SUNDAY, AMSTERDAM)
 
     assert len(prices) == 48
     assert prices[0].start.date() == SUNDAY
@@ -125,7 +130,7 @@ def test_malformed_dynamic_price_is_skipped(row):
     """One unusable row leaves a gap; the other half hours stay."""
     rows = intervals(FRIDAY, count=1) + [row]
 
-    prices = prices_from_intervals(rows, FRIDAY, AMSTERDAM)
+    prices = prices_from_intervals(reply(rows), FRIDAY, AMSTERDAM)
 
     assert [price.value for price in prices] == [0.0]
 
@@ -136,7 +141,7 @@ def test_malformed_dynamic_price_is_skipped(row):
 def test_days_when_the_clock_changes(day, half_hours):
     """These days have 23 or 25 hours; the prices follow each other without a gap."""
     from_schedule = prices_from_schedules(EVERY_DAY, day, AMSTERDAM)
-    dynamic = prices_from_intervals(intervals(day), day, AMSTERDAM)
+    dynamic = prices_from_intervals(reply(intervals(day)), day, AMSTERDAM)
 
     for prices in (from_schedule, dynamic):
         assert len(prices) == half_hours
@@ -144,3 +149,28 @@ def test_days_when_the_clock_changes(day, half_hours):
         ends = [price.end.timestamp() for price in prices]
         assert starts[1:] == ends[:-1]
         assert {end - start for start, end in zip(starts, ends, strict=True)} == {1800}
+
+
+@pytest.mark.parametrize("answer", [None, {}, {"energyPrices": None}])
+def test_reply_without_prices_is_empty(answer):
+    """A day that is not published yet has no prices."""
+    assert prices_from_intervals(answer, FRIDAY, AMSTERDAM) == []
+
+
+def test_first_of_two_rows_for_the_same_time_counts():
+    """A repeated time keeps the price that was sent first."""
+    first, again = intervals(FRIDAY, count=1) * 2
+    rows = [first, {**again, "valueWithVAT": 9.0}]
+
+    assert prices_from_intervals(reply(rows), FRIDAY, AMSTERDAM)[0].value == 0.0
+
+
+def test_one_price_matches_any_moment_when_the_clock_goes_back():
+    """The hour that comes twice has its own prices, also when compared directly."""
+    prices = prices_from_schedules(EVERY_DAY, CLOCKS_BACK, AMSTERDAM)
+    second_quarter_past_two = datetime(2026, 10, 25, 2, 15, fold=1, tzinfo=AMSTERDAM)
+
+    now = [p for p in prices if p.start <= second_quarter_past_two < p.end]
+
+    assert [p.start.isoformat() for p in now] == ["2026-10-25T02:00:00+01:00"]
+    assert all(p.start < p.end for p in prices)

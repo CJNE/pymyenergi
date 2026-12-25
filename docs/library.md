@@ -234,10 +234,10 @@ if schedules:
     prices = prices_from_schedules(schedules, day, timezone)
 else:
     reply = await hub.price_intervals(hub_id, day)
-    prices = prices_from_intervals(reply.get("energyPrices") or [], day, timezone)
+    prices = prices_from_intervals(reply, day, timezone)
 ```
 
-Each price has a `start` and `end` with a timezone, and a `value` as myenergi sends it. A half hour without a price is left out. When the clock changes, the day has 46 or 50 half hours.
+Each price has a `start` and `end` with their UTC offset, and a `value` as myenergi sends it. Prices are per half hour. A half hour without a price is left out. When the clock changes, the day has 46 or 50 half hours.
 
 > [!NOTE]
 > The times of myenergi have no timezone and are taken as local time. How a dynamic tariff looks on a day when the clock changes was not checked.
