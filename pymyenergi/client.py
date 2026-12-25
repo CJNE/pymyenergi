@@ -30,6 +30,7 @@ from .eddi import Eddi
 from .harvi import Harvi
 from .hub import Hub
 from .libbi import Libbi
+from .values import as_str
 from .zappi import Zappi
 
 _LOGGER = logging.getLogger(__name__)
@@ -190,7 +191,7 @@ class MyenergiClient:
         keys = next(iter((self._keys or {}).values()), [])
         for item in keys:
             if isinstance(item, dict) and item.get("key") == key:
-                return item.get("val") or default_value
+                return as_str(item.get("val")) or default_value
         return default_value
 
     async def refresh(self) -> None:
@@ -210,7 +211,7 @@ class MyenergiClient:
         )
         seen = set()
         for grp in self._data:
-            self._firmware_version = grp.get("fwv", self._firmware_version)
+            self._firmware_version = as_str(grp.get("fwv")) or self._firmware_version
             for kind, devices in grp.items():
                 if kind in DEVICE_TYPES:
                     for device_data in devices:

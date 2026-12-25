@@ -51,7 +51,7 @@ The Zappi, Eddi and Libbi also send:
 | `isVHubEnabled` | | The device has a built-in hub (vHub) that is in use | `is_vhub_enabled` |
 | `g100LockoutState` | | Lockout by the UK export limit (G100): `NONE`, `LOCAL` or `MANUFACTURER` | |
 | `newAppAvailable` | | A firmware update is available | |
-| `newBootloaderAvailable` | | A bootloader update is available | `update_available` (Zappi) |
+| `newBootloaderAvailable` | | A bootloader update is available. A Libbi was recorded sending it as the text `"False"` | `update_available` (Zappi) |
 
 ### Zappi
 

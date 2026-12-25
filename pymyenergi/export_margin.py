@@ -8,6 +8,7 @@ from typing import Any
 from .base_device import BaseDevice
 from .connection import Connection
 from .exceptions import MyenergiException
+from .values import as_int
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -90,7 +91,7 @@ class ExportMarginMixin(BaseDevice):
         config = settings.get("config")
         if not isinstance(config, dict):
             config = {}
-        self._extra_data["exportMargin"] = config.get("exportMargin")
+        self._extra_data["exportMargin"] = as_int(config.get("exportMargin"))
 
     @property
     def export_margin(self) -> int | None:

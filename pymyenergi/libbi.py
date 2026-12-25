@@ -157,27 +157,27 @@ class Libbi(ExportMarginMixin, MeteredDevice):
     @property
     def local_mode(self) -> str | None:
         """Operating mode as the API names it, see get_mode_description"""
-        return self._data.get("lmo")
+        return self._str("lmo")
 
     @property
     def consumed_session(self) -> float | None:
         """Energy diverted this session kWh"""
-        return self._data.get("che")
+        return self._float("che")
 
     @property
     def state_of_charge(self) -> int | None:
         """State of Charge in %"""
-        return self._data.get("soc")
+        return self._int("soc")
 
     @property
     def battery_size(self) -> float | None:
         """Battery size in kWh"""
-        return scaled(self._data.get("mbc"), 1000)
+        return scaled(self._float("mbc"), 1000)
 
     @property
     def inverter_size(self) -> float | None:
         """Inverter size in kW"""
-        return scaled(self._data.get("mic"), 1000)
+        return scaled(self._float("mic"), 1000)
 
     @property
     def grid_import(self) -> float | None:
