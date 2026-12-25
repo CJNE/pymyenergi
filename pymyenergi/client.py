@@ -315,20 +315,37 @@ class MyenergiClient:
         if first_error is not None:
             raise first_error
 
+    async def _fetch_names(self) -> dict[str, list[Any]]:
+        """Read the names of the site and its devices"""
+        url = "/cgi-get-app-key-"
+        keys = await self._connection.get(url)
+        if not isinstance(keys, dict) or not all(
+            isinstance(v, list) for v in keys.values()
+        ):
+            raise unexpected_response(url, keys)
+        return keys
+
+    def _has_new_device(self, groups: list[dict[str, Any]]) -> bool:
+        """Whether a status reply holds a device that was not there before"""
+        return any(
+            device.get("sno") not in self.devices
+            for group in groups
+            for kind in DEVICE_TYPES
+            for device in group.get(kind, [])
+        )
+
     async def fetch_data(self) -> dict[str, Any]:
         """Fetch data from myenergi"""
         keys = self._keys
         if keys is None:
-            url = "/cgi-get-app-key-"
-            keys = await self._connection.get(url)
-            if not isinstance(keys, dict) or not all(
-                isinstance(v, list) for v in keys.values()
-            ):
-                raise unexpected_response(url, keys)
+            keys = await self._fetch_names()
         url = "/cgi-jstatus-*"
         devices = await self._connection.get(url)
         if not isinstance(devices, list) or not all(map(_is_device_group, devices)):
             raise unexpected_response(url, devices)
+        # The names read before do not hold the name of a new device
+        if self._keys is not None and self._has_new_device(devices):
+            keys = await self._fetch_names()
         return {"devices": devices, "keys": keys}
 
     async def get_devices(
