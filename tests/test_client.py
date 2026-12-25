@@ -155,6 +155,19 @@ async def test_totals_include_eddi_ct4_to_ct6():
     assert client.power_battery == 123
 
 
+async def test_totals_include_eddi_ct3():
+    """A battery on an Eddi's third clamp counts towards battery and home power."""
+    eddi = {"sno": 1, "ectt3": "AC Battery", "ectp3": 700, "grd": 100}
+    data = {"devices": [{"eddi": [eddi]}], "keys": {"site": []}}
+    client = MyenergiClient(conn)
+
+    with patch("pymyenergi.client.MyenergiClient.fetch_data", return_value=data):
+        await client.refresh()
+
+    assert client.power_battery == 700
+    assert client.consumption_home == 800
+
+
 async def test_device_missing_from_a_reply_keeps_the_time_it_vanished():
     """A device that drops out of the replies is kept, with when that began."""
     both = {"devices": [{"eddi": [{"sno": 1}, {"sno": 2}]}], "keys": {"site": []}}
