@@ -59,6 +59,37 @@ def test_a_value_is_returned_in_its_declared_type(key, name, sent, expected):
     assert type(value) is type(expected)
 
 
+@pytest.mark.parametrize(
+    ("device", "data", "name", "expected"),
+    [
+        (Zappi, {"sta": "3"}, "status", "Charging"),
+        (Zappi, {"zmo": "1"}, "charge_mode", "Fast"),
+        (Zappi, {"zsh": "12"}, "app_status", "Charging"),
+        (Zappi, {"sta": 3.0}, "status", "Charging"),
+        (Eddi, {"sta": "3"}, "status", "Diverting"),
+        (Libbi, {"sta": "0"}, "status", "Off"),
+        (Zappi, {"sta": True}, "status", None),
+        (Zappi, {"sta": "x"}, "status", None),
+        (Zappi, {"pst": "A"}, "plug_status", "EV Disconnected"),
+    ],
+)
+def test_a_status_code_sent_as_text_is_still_named(device, data, name, expected):
+    """A code is converted like any other number; True is not a code."""
+    assert getattr(device(AsyncMock(), 1, data), name) == expected
+
+
+@pytest.mark.asyncio
+async def test_an_eddi_stopped_as_text_is_shown_paused_when_started():
+    """The stopped code is recognised when it came as text."""
+    connection = AsyncMock()
+    connection.get.return_value = {"status": 0}
+    eddi = Eddi(connection, 1, {"sta": "6"})
+
+    await eddi.set_operating_mode("Normal")
+
+    assert eddi.status == "Paused"
+
+
 def test_a_clamp_with_values_of_another_type_does_not_break_the_totals():
     """A clamp power that is not a number is left out, not added up as text."""
     zappi = Zappi(
@@ -108,6 +139,11 @@ async def test_the_export_margin_is_a_whole_number(sent, expected):
         ("current_provider", ("h",), []),
         ("price_schedules", ("h",), {"a": 1}),
         ("price_intervals", ("h", "2026-12-25"), [1]),
+        ("hubs_and_devices", (), []),
+        ("hubs_and_devices", (), {"hubs": {"id": 1}}),
+        ("libbi_components", (1,), [1]),
+        ("locations", (), {"a": 1}),
+        ("energy_providers", (), {"a": 1}),
     ],
 )
 async def test_an_account_reply_of_another_shape_is_an_error(method, args, content):

@@ -137,10 +137,14 @@ class BaseDevice(ABC):
         name is logged as a warning.
         """
         value = self._data.get(key, default)
+        # A code is a whole number, also when sent as text. True and False are not.
+        code = as_int(value)
+        if code is None and not isinstance(value, bool):
+            code = value
         if isinstance(names, list):
-            name = name_at(names, value)
+            name = name_at(names, code)
         else:
-            name = names.get(value) if isinstance(value, Hashable) else None
+            name = names.get(code) if isinstance(code, Hashable) else None
         # "Unkn0" and "Unkn2" in the status lists are placeholders, not names
         if value not in (None, "") and (name is None or name.startswith("Unkn")):
             self._warn_unknown_value(key, value)
