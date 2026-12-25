@@ -433,7 +433,7 @@ class Zappi(ExportMarginMixin, SixClampsMixin, MeteredDeviceMixin, BaseDevice):
     def _refuse_on_zappi_3(self):
         """Raise for a command that a Zappi 3 accepts and then ignores"""
         if self.is_zappi_3:
-            raise UnsupportedCommand("A Zappi 3 ignores this command")
+            raise UnsupportedCommand("This device does not support this command")
 
     async def _send_mode_command(self, values):
         """Send a mode or boost command"""
