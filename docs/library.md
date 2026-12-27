@@ -39,9 +39,9 @@ If you pass your own client, you close it. Otherwise close it when you are done:
 conn = await asyncio.to_thread(
     Connection, serial, api_key, app_password=password, app_email=email
 )
-await conn.discoverLocations()  # needed for guest accounts
-await conn.discoverHubs()  # needed for the tariff
 ```
+
+[Hub](#hub) needs no other login steps: before its first request it finds the location, which a guest account must send with every request. For a guest account, call `await conn.discoverLocations()` yourself before you read the app settings of a Libbi or send your own account API requests.
 
 With `lazy_app_login=True` creating the connection does not block, and a failing app login only affects app requests. A Libbi then reports its app settings as `None`. A refused app password is sent once: later app requests raise `WrongAppCredentials` without trying it again, so make a new `Connection` after the user changes it.
 

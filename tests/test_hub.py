@@ -108,6 +108,9 @@ class ReadConnection(FakeAppLogin):
                 }
             ]
 
+    async def find_location(self):
+        return
+
     async def discoverHubs(self):
         self.hub_id = "hub-found"
 

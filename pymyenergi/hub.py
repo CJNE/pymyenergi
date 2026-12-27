@@ -3,6 +3,7 @@ from datetime import date
 from typing import Any
 from urllib.parse import quote_plus
 
+from .connection import LOCATION_URL
 from .connection import Connection
 from .exceptions import unexpected_response
 
@@ -61,6 +62,7 @@ class Hub:
         """Read the energy provider and tariff of the account's first hub."""
         if not self._connection.has_app_login:
             return
+        await self._connection.find_location()
         if not self._connection.hub_id:
             await self._connection.discoverHubs()
         hub_id = self._connection.hub_id
@@ -90,6 +92,9 @@ class Hub:
 
     async def _read(self, url: str, shape: type) -> Any:
         """The content of a reply of the account API, None or of the given type"""
+        # A guest account gets errors until its location is known
+        if url != LOCATION_URL:
+            await self._connection.find_location()
         reply = await self._connection.get(url, oauth=True)
         content = _content(reply, url)
         if content is not None and not isinstance(content, shape):
@@ -119,7 +124,7 @@ class Hub:
 
     async def locations(self) -> list[dict[str, Any]]:
         """The account's locations, each with address and energySetup."""
-        return await self._read("/api/Location", list) or []
+        return await self._read(LOCATION_URL, list) or []
 
     async def energy_providers(self, country_code: str = "GB") -> list[dict[str, Any]]:
         """Every supplier and tariff on offer, one row per combination."""
