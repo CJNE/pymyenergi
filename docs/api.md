@@ -221,7 +221,7 @@ These are our best assumptions. Please check one only if you would use the comma
 | Command | Our assumption | What to check |
 | --- | --- | --- |
 | Eddi and Libbi commands | They answer with `status`, like the Zappi | The line `Command reply status` with `myenergi --debug` |
-| `/cgi-batt-discharge-...` | The hub and device carry it out | The value of `batteryDischargeEnabled` before and after |
+| `/cgi-batt-discharge-E<serial>-<state>` | The Eddi carries it out. A Zappi v2 does | The value of `batteryDischargeEnabled` before and after |
 | `/cgi-zappi-mode-...` on a Zappi 3 | Accepted, but ignored | Whether the mode in the app changes |
 
 The app also has commands to register a hub and install firmware. They are not listed, because they can break an installation.
