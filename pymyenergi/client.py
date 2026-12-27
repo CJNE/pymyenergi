@@ -27,6 +27,7 @@ from .base_device import BaseDevice
 from .base_device import MeteredDevice
 from .base_device import add_power
 from .eddi import Eddi
+from .export_margin import AppRead
 from .export_margin import ExportMarginMixin
 from .harvi import Harvi
 from .hub import Hub
@@ -68,13 +69,22 @@ def _is_device_group(group: Any) -> bool:
 class MyenergiClient:
     """All devices of a myenergi hub, and the totals of the site."""
 
-    def __init__(self, connection: Connection, read_export_margin: bool = True) -> None:
+    def __init__(
+        self,
+        connection: Connection,
+        read_export_margin: bool = True,
+        read_app_settings: bool = True,
+    ) -> None:
         """`read_export_margin=False` saves an app request per Zappi and Libbi.
 
-        A refresh waits for that request, so a slow app server delays every device.
+        A refresh waits for the app settings, so a slow app server delays every
+        device. With `read_app_settings=False` it leaves them out, and the caller
+        reads them with `refresh_app_settings()`.
         """
         self._connection = connection
         self._read_export_margin = read_export_margin
+        self._read_app_settings = read_app_settings
+        self._location_read = AppRead("location of the account")
         self.hub = Hub(connection)
         self.devices: dict[int, BaseDevice] = {}
         self._data: list[dict[str, Any]] = []
@@ -281,7 +291,20 @@ class MyenergiClient:
             _LOGGER.debug("Updating %s %s", kind, mask_serial(serial))
             device.data = device_data
 
-        await device.refresh_extra()
+        if self._read_app_settings:
+            await device.refresh_extra()
+
+    async def refresh_app_settings(self) -> None:
+        """Read the settings that only the app has, of every device.
+
+        Each kind is asked for at most once every 5 minutes, so this can follow
+        every refresh. A failure is logged, and leaves the settings as they were.
+        """
+        if not self._connection.has_app_login:
+            return
+        await self._location_read.run(self._connection.find_location)
+        for device in self._present_devices():
+            await device.refresh_extra()
 
     def _mark_missing(self, seen: set[int]) -> None:
         """Note since when a device is left out, logging each change once."""

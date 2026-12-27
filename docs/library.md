@@ -41,7 +41,7 @@ conn = await asyncio.to_thread(
 )
 ```
 
-[Hub](#hub) needs no other login steps: before its first request it finds the location, which a guest account must send with every request. For a guest account, call `await conn.discoverLocations()` yourself before you read the app settings of a Libbi or send your own account API requests.
+[Hub](#hub) needs no other login steps: before its first request it finds the location, which a guest account must send with every request. For a guest account, call `await conn.discoverLocations()` yourself before `client.refresh()` reads the app settings of a Libbi, or before you send your own account API requests. `client.refresh_app_settings()` does it for you.
 
 With `lazy_app_login=True` creating the connection does not block, and a failing app login only affects app requests. A Libbi then reports its app settings as `None`. A refused app password is sent once: later app requests raise `WrongAppCredentials` without trying it again, so make a new `Connection` after the user changes it.
 
@@ -63,6 +63,7 @@ print(client.power_grid, client.energy_imported)
 | Method | What it does |
 | --- | --- |
 | `refresh()` | Read all devices, and the app settings when there is an app login |
+| `refresh_app_settings()` | Read only the app settings of all devices, at most once every 5 minutes. Does nothing without the app login |
 | `refresh_history_today()` | Read energy since midnight UTC. If one device fails, the others are still read and the error is raised afterwards |
 | `refresh_history(from_date, how_long, resolution)` | Read energy from a UTC date, for a number of `"hour"` or `"minute"` steps |
 | `get_devices(kind="all", refresh=True)` | Refresh, then return the devices. `refresh=False` uses the last data |
@@ -70,6 +71,8 @@ print(client.power_grid, client.energy_imported)
 | `get_power_totals()` | Return all site totals as a dictionary |
 
 `MyenergiClient(conn, read_export_margin=False)` leaves the export margin out. With an app login, `refresh()` otherwise asks the app server for it once every 5 minutes per Zappi and Libbi, and every device waits for the answer.
+
+`MyenergiClient(conn, read_app_settings=False)` leaves all app settings out of `refresh()`: the export margin, and the charge target and charging from the grid of a Libbi. Call `refresh_app_settings()` when it suits you, for example in the background. A slow app server then does not delay the devices.
 
 A device that is missing from a reply is kept, with its last values, and updated again when it returns. `missing_since` tells since when. After 5 minutes its values are left out of the site totals. Keeping the device is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
 
