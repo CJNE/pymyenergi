@@ -193,11 +193,11 @@ class Connection:
         self._location_known = True
 
     async def find_location(self) -> None:
-        """Discover the location, unless that worked before.
+        """Discover the location, unless that worked before or the caller chose one.
 
         An account without any location is no guest, so it needs no invitation id.
         """
-        if self._location_known or not self.has_app_login:
+        if self._location_known or self.invitation_id or not self.has_app_login:
             return
         locs = await self.get(LOCATION_URL, oauth=True)
         if isinstance(locs, dict) and locs.get("content") == []:
