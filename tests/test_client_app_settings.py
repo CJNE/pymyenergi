@@ -122,6 +122,17 @@ async def test_a_failed_location_does_not_stop_the_settings(
     assert "Could not fetch the location of the account" in caplog.text
 
 
+async def test_a_device_that_is_gone_is_not_asked_for(monkeypatch, server):
+    """The app settings of a device that stopped reporting are not read."""
+    client = poll_a_site(monkeypatch, server, read_app_settings=False)
+    await client.refresh()
+    monkeypatch.setattr("pymyenergi.libbi.Libbi.is_gone", True)
+
+    await client.refresh_app_settings()
+
+    assert server.asked == ["location", f"margin {ZAPPI}"]
+
+
 async def test_without_an_app_login_nothing_is_asked(monkeypatch, server):
     """The app settings stay unknown."""
     server.app_password = None
