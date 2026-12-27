@@ -147,6 +147,7 @@ The API has no energy history for a Harvi. `energy_total` and `energy_green` (Za
 | `start_boost(kwh)`, `stop_boost()` | Start or stop a boost. `start_boost()` returns `False` unless in Eco or Eco+ |
 | `start_smart_boost(kwh, "07:00")` | Boost, ready by a time |
 | `set_minimum_green_level(percent)`, `set_priority(number)`, `set_phase_setting("1", "3" or "auto")` | Change a setting |
+| `set_battery_discharge(True or False)` | Let a Libbi supply the Zappi. `battery_discharge_enabled` reads it |
 | `unlock()` | Allow the current charge session |
 | `cancel_smartregs_charge_delay()` | Cancel the smart charging delay |
 | `set_export_margin(watts)` | 0 to 10000 in steps of 50. Needs the app login |

@@ -68,7 +68,7 @@ The Zappi, Eddi and Libbi also send:
 | `tbk` | kWh | Amount of the running boost, as it was set. Usually left out without a boost ? | `boost_amount` |
 | `sbk` | kWh | Smart boost amount. Stays stored after the boost ends | `smart_boost_amount` |
 | `sbh`, `sbm` | | Hour and minute the smart boost must be ready. Stays stored after the boost ends | `smart_boost_start_hour`, `smart_boost_start_minute` |
-| `batteryDischargeEnabled` | | The Zappi may use Libbi battery power | |
+| `batteryDischargeEnabled` | | The Zappi may use Libbi battery power | `battery_discharge_enabled` |
 | `beingTamperedWith` | | The front cover is removed | `being_tampered_with` |
 | `wifiLink`, `ethernetLink` | | Connected by Wi-Fi or cable | |
 | `ocppEnabled` | | Control by another party over OCPP is on | |

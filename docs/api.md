@@ -177,6 +177,7 @@ Whether the device carried it out shows later in the status field [`cmt`](api-fi
 | `/cgi-zappi-mode-Z<serial>-0-11-<kWh>-<HHMM>` | Start a smart boost, in whole kWh, ready by a time such as `0700` | `start_smart_boost()` |
 | `/cgi-zappi-mode-Z<serial>-0-2-0-0000` | Stop the boost | `stop_boost()` |
 | `/cgi-set-min-green-Z<serial>-<percent>` | Set the minimum green level, 0 to 100 | `set_minimum_green_level()` |
+| `/cgi-batt-discharge-Z<serial>-<state>` | Let a Libbi supply the Zappi: `true` or `false`, as the myenergi app sends it | `set_battery_discharge()` |
 | `/cgi-zappi-phase-setting-Z<serial>-<setting>` | Set the phases: 0 one, 1 three, 2 automatic | `set_phase_setting()` |
 | `/cgi-jlock-<serial>-00000010` | Unlock for this session. No kind letter | `unlock()` |
 | `/cgi-cancel-smartregs-charge-delay-Z<serial>` | Cancel the smart charging regulations delay | `cancel_smartregs_charge_delay()` |
@@ -210,7 +211,7 @@ The library does not use these, and this project never tried them.
 | `/cgi-jhour-<id>-<year>-<month>-<day>-<hour>` | Read the energy of one hour |
 | `/cgi-boost-time-<id>-<slot>-<start>-<duration>-<days>` | Set a boost timer. Start and duration are in minutes, days as in `bdd` |
 | `/cgi-jlock-<serial>-01000000` | Allow charging on a locked Zappi |
-| `/cgi-batt-discharge-<id>-<state>` | Let a Zappi or Eddi use Libbi battery power. Not [confirmed](#help-confirm-the-commands) |
+| `/cgi-batt-discharge-E<serial>-<state>` | Let a Libbi supply an Eddi. Not [confirmed](#help-confirm-the-commands) |
 | `/cgi-set-app-key-<key>=<value>` | Store a name |
 
 #### Help confirm the commands
@@ -220,7 +221,7 @@ These are our best assumptions. Please check one only if you would use the comma
 | Command | Our assumption | What to check |
 | --- | --- | --- |
 | Eddi and Libbi commands | They answer with `status`, like the Zappi | The line `Command reply status` with `myenergi --debug` |
-| `/cgi-batt-discharge-<id>-<state>` | `<state>` is `true` or `false` ? | The value of `batteryDischargeEnabled` before and after |
+| `/cgi-batt-discharge-E<serial>-<state>` | The Eddi carries it out. A Zappi v2 does | The value of `batteryDischargeEnabled` before and after |
 | `/cgi-zappi-mode-...` on a Zappi 3 | Accepted, but ignored | Whether the mode in the app changes |
 
 The app also has commands to register a hub and install firmware. They are not listed, because they can break an installation.
