@@ -27,10 +27,14 @@ line by line. The rules below are the safety net. Follow them every time.
 pymyenergi/
   connection.py   HTTP, digest login (hub serial + API key) and app login (Cognito)
   client.py       MyenergiClient: fetches all devices, site totals
-  base_device.py  shared device code, history data
+  base_device.py  BaseDevice (all devices), MeteredDevice (Zappi, Eddi, Libbi), history
   zappi.py, eddi.py, harvi.py, libbi.py   one file per device
+  values.py       turns a sent value into the declared type
+  hub.py, tariff.py        account, energy provider and prices (app login)
+  export_margin.py         settings read from the app server
   exceptions.py   MyenergiException, WrongCredentials, TimeoutException
   cli.py          the `myenergi` command
+docs/             library.md, api.md, api-fields.md: what the API sends and means
 tests/            pytest; test_<module>.py per module; fixtures/ holds API replies
 ```
 
@@ -42,11 +46,12 @@ pip install -r requirements_test.txt
 pytest tests                       # whole suite
 pytest tests/test_zappi.py -k phase
 ruff check . && ruff format --check .
+mypy
 codespell --ignore-words-list=ect --skip=tests/fixtures
 ```
 
-Before every push: tests pass, `ruff check` and `ruff format --check` are clean.
-CI runs the same on Python 3.12 and 3.13, plus codespell and zizmor.
+Before every push: tests and `mypy` pass, `ruff check` and `ruff format --check` are
+clean. CI runs the same on Python 3.12 and 3.13, plus codespell and zizmor.
 
 ## Test-driven development (required)
 
@@ -63,6 +68,24 @@ Guidelines:
 - One test per behaviour, with a docstring saying what it proves.
 - Never skip, delete or loosen a test to get CI green.
 
+## Code design
+
+- **Decode and pass on.** The library gives what myenergi sends, with a name, a type
+  and a unit. Corrections and combinations with other data belong in ha-myenergi.
+- **One rule, one place.** What two devices share goes in `BaseDevice` or
+  `MeteredDevice`. Search there before you add something to a device file.
+- **The same for every device.** The same field has the same property name, type and
+  meaning on the Zappi, Eddi, Libbi and Harvi. A difference needs a reason in the
+  API, in a short comment.
+- **The obvious solution.** Plain `if` over clever one-liners, early returns, small
+  functions. No options, retries or fallbacks that nobody asked for.
+- **Strict types.** Read a field with `_int`, `_float`, `_str` or `_bool`, and convert
+  input (CLI too) as early as possible. No `Any` where the type is known.
+- **Comments say why, never what.** Every module, class and function has a one-line
+  docstring.
+- **Evidence.** A new meaning of a field or code comes from a recording, the app or
+  myenergi's documents. Mark a guess with `?` in `docs/api-fields.md`.
+
 ## Library rules
 
 - **Credentials**: the hub serial, API key and app login go only to
@@ -73,11 +96,16 @@ Guidelines:
 - **Timeouts**: every request has a timeout.
 - **Errors**: raise `MyenergiException` or a subclass. A wrong reply body (HTTP
   200 with an error object) is an error, not data. Use `raise ... from err`.
-- **Unknown data**: the API is undocumented. Use `.get()` with a default. A
-  missing key must not crash a refresh.
+- **Unknown data**: the API is undocumented. A missing or strange field must not crash
+  a refresh. It gives `None`, never 0 or a normal state. A code without a name gives
+  `None` too, and one warning with the raw value. Only in history rows does a missing
+  key mean 0.
+- **Extra requests are optional**: a failing app server or history read must not stop
+  the device values.
+- **Docs**: a changed property, field or code also changes `docs/`.
 - **Home Assistant**: ha-myenergi must stay compatible. When a change affects
   it, say so in the PR. Bumping the version needs a matching pin in
-  ha-myenergi (`manifest.json` and `requirements_test.txt`).
+  ha-myenergi (`manifest.json`, `requirements_test.txt` and `tests.yaml`).
 
 ## Pull requests
 
