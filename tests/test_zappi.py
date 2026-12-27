@@ -122,3 +122,37 @@ async def test_zappi_2_mode_command_is_still_sent():
     assert await zappi.set_charge_mode("Fast") is True
 
     connection.get.assert_awaited_once_with("/cgi-zappi-mode-Z16042300-1-0-0-0000")
+
+
+@pytest.mark.parametrize("sent,expected", [(True, True), (False, False), (None, None)])
+async def test_battery_discharge_enabled(sent, expected):
+    """Whether a Libbi may supply the Zappi; unknown when the hub does not say."""
+    data = {} if sent is None else {"batteryDischargeEnabled": sent}
+    zappi = Zappi(AsyncMock(), 16042300, data)
+
+    assert zappi.battery_discharge_enabled is expected
+
+
+@pytest.mark.parametrize("enabled,state", [(True, "true"), (False, "false")])
+async def test_set_battery_discharge(enabled, state):
+    """It sends the command the myenergi app sends and shows the new value at once."""
+    connection = AsyncMock()
+    connection.get.return_value = {"status": 0}
+    zappi = Zappi(connection, 16042300, {"batteryDischargeEnabled": not enabled})
+
+    assert await zappi.set_battery_discharge(enabled) is True
+
+    connection.get.assert_awaited_once_with(f"/cgi-batt-discharge-Z16042300-{state}")
+    assert zappi.battery_discharge_enabled is enabled
+
+
+async def test_refused_battery_discharge_raises():
+    """A refusal keeps the old value and does not look like success."""
+    connection = AsyncMock()
+    connection.get.return_value = {"status": -12}
+    zappi = Zappi(connection, 16042300, {"batteryDischargeEnabled": False})
+
+    with pytest.raises(MyenergiException, match="COMMAND_REFUSED_-12"):
+        await zappi.set_battery_discharge(True)
+
+    assert zappi.battery_discharge_enabled is False

@@ -263,6 +263,11 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         return self._int("mgl")
 
     @property
+    def battery_discharge_enabled(self) -> bool | None:
+        """Whether a Libbi may supply this Zappi"""
+        return self._bool("batteryDischargeEnabled")
+
+    @property
     def smart_boost_start_hour(self) -> int | None:
         """Smart boost starting at hour, None if the Zappi does not send it"""
         return self._int("sbh")
@@ -467,6 +472,14 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         await self._send_command(f"/cgi-set-min-green-Z{self._serialno}-{level}")
         # Set local data if successful
         self._data["mgl"] = level
+        return True
+
+    async def set_battery_discharge(self, enabled: bool) -> bool:
+        """Let a Libbi supply this Zappi, or not"""
+        state = "true" if enabled else "false"
+        await self._send_command(f"/cgi-batt-discharge-Z{self._serialno}-{state}")
+        # Set local data if successful
+        self._data["batteryDischargeEnabled"] = bool(enabled)
         return True
 
     async def set_phase_setting(self, phase: str) -> bool:
