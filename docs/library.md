@@ -67,7 +67,7 @@ print(client.power_grid, client.energy_imported)
 | `refresh_history(from_date, how_long, resolution)` | Read energy from a UTC date, for a number of `"hour"` or `"minute"` steps |
 | `get_devices(kind="all", refresh=True)` | Refresh, then return the devices. `refresh=False` uses the last data |
 | `get_devices_sync(kind="all")` | Return the devices of the last refresh |
-| `get_power_totals()` | Return all site totals as a dictionary |
+| `get_power_totals()` | Return all site totals as a dictionary, by clamp type: the `CT_` constants of `pymyenergi`, such as `CT_STORAGE` |
 
 `MyenergiClient(conn, read_export_margin=False)` leaves the export margin out. With an app login, `refresh()` otherwise asks the app server for it once every 5 minutes per Zappi and Libbi, and every device waits for the answer.
 
