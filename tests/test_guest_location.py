@@ -82,6 +82,24 @@ async def test_an_account_without_locations_is_no_guest(hub, httpx_mock):
     assert await hub.account_hubs() == [{"hubId": 1}]
 
 
+async def test_an_invitation_that_the_caller_chose_is_kept(hub, httpx_mock):
+    """A guest of two locations can pick one, and nothing looks for another."""
+    hub._connection.invitation_id = "inv2"
+    httpx_mock.add_response(url=f"{HUBS_URL}?invitationId=inv2", json=HUBS)
+
+    assert await hub.account_hubs() == [{"hubId": 1}]
+
+
+async def test_without_an_app_login_no_location_is_asked_for(httpx_mock):
+    """A connection with only the hub login never calls the app server."""
+    connection = Connection("10000000", "hub-password")
+
+    await connection.find_location()
+
+    assert httpx_mock.get_requests() == []
+    await connection.close()
+
+
 async def test_an_unreadable_location_fails_the_read(hub, httpx_mock):
     """Going on without it would send a guest's request as if it were the owner's."""
     httpx_mock.add_response(url=f"{SERVER}/api/Location", json={"content": None})
