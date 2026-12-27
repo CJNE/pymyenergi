@@ -1,7 +1,10 @@
 from unittest.mock import AsyncMock
 
+from pymyenergi import CT_GENERATION_BATTERY
 from pymyenergi import CT_GRID
+from pymyenergi import CT_STORAGE
 from pymyenergi.client import MyenergiClient
+from pymyenergi.harvi import Harvi
 from pymyenergi.zappi import Zappi
 
 
@@ -82,3 +85,25 @@ def test_generation_total_sums_generation_cts_when_the_device_sends_no_gen():
     client._calculate_totals()
 
     assert client.power_generation == 300
+
+
+def test_battery_clamps_have_their_own_total():
+    """Callers can look up the power of "Storage" and hybrid inverter clamps by name."""
+    harvi = Harvi(
+        None,
+        10000222,
+        {
+            "ectt1": "Storage",
+            "ectp1": 700,
+            "ectt2": "Generation & Battery",
+            "ectp2": -300,
+        },
+    )
+    client = MyenergiClient(AsyncMock())
+    client.devices = {harvi.serial_number: harvi}
+
+    client._calculate_totals()
+
+    totals = client.get_power_totals()
+    assert totals[CT_STORAGE] == 700
+    assert totals[CT_GENERATION_BATTERY] == -300
