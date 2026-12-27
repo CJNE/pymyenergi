@@ -73,6 +73,23 @@ async def test_a_failed_location_is_asked_for_again(hub, httpx_mock):
     assert await hub.account_hubs() == [{"hubId": 1}]
 
 
+async def test_an_account_without_locations_is_no_guest(hub, httpx_mock):
+    """Its hubs are read without an invitation, and the location is asked for once."""
+    httpx_mock.add_response(url=f"{SERVER}/api/Location", json={"content": []})
+    httpx_mock.add_response(url=HUBS_URL, json=HUBS, is_reusable=True)
+
+    assert await hub.account_hubs() == [{"hubId": 1}]
+    assert await hub.account_hubs() == [{"hubId": 1}]
+
+
+async def test_an_unreadable_location_fails_the_read(hub, httpx_mock):
+    """Going on without it would send a guest's request as if it were the owner's."""
+    httpx_mock.add_response(url=f"{SERVER}/api/Location", json={"content": None})
+
+    with pytest.raises(MyenergiException, match="Unexpected response"):
+        await hub.account_hubs()
+
+
 async def test_a_location_found_before_is_not_asked_for_again(hub, httpx_mock):
     """Callers that find the location themselves see no extra request."""
     httpx_mock.add_response(url=f"{SERVER}/api/Location", json={"content": [OWNER]})
