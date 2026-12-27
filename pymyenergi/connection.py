@@ -41,6 +41,7 @@ _MYENERGI_HOST = re.compile(
     r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+myenergi\.net", re.IGNORECASE
 )
 _TRPC_BASE_URL = "https://app-api.s18.myenergi.net"
+LOCATION_URL = "/api/Location"
 
 # App (OAuth) requests: temporary failures are retried a few times, waiting
 # 1 s, then 2 s (each with up to 50% jitter), or as long as the server asks.
@@ -118,6 +119,7 @@ class Connection:
             self._app_login()
         self.do_query_asn = True
         self.invitation_id = ""
+        self._location_known = False
         self.hub_id = ""
         _LOGGER.debug("New connection created")
 
@@ -178,7 +180,7 @@ class Connection:
     async def discoverLocations(self) -> None:
         """Remember the invitation id, which a guest account sends with each request."""
         if self.has_app_login:
-            url = "/api/Location"
+            url = LOCATION_URL
             locs = await self.get(url, oauth=True)
             # check if guest location - use the first location by default
             try:
@@ -187,6 +189,12 @@ class Connection:
                     self.invitation_id = location["invitationData"]["invitationId"]
             except (KeyError, IndexError, TypeError) as err:
                 raise unexpected_response(url, locs) from err
+            self._location_known = True
+
+    async def find_location(self) -> None:
+        """Discover the location, unless that worked before."""
+        if not self._location_known:
+            await self.discoverLocations()
 
     async def discoverHubs(self) -> None:
         """Remember the id of the first hub of the account (needed for tariffs)."""

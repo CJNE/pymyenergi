@@ -14,6 +14,7 @@ pytestmark = pytest.mark.asyncio
 class MockConnection:
     def __init__(self, reply=None, invitation_id=""):
         self.invitation_id = invitation_id
+        self.find_location = AsyncMock()
         self.get = AsyncMock(return_value=reply)
 
 
