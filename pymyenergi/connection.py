@@ -183,7 +183,13 @@ class Connection:
             self._use_first_location(await self.get(LOCATION_URL, oauth=True))
 
     def _use_first_location(self, locs: Any) -> None:
-        """Take the invitation id from the list of locations, if it is a guest's."""
+        """Take the invitation id from the list of locations, if it is a guest's.
+
+        An account without any location is no guest, so it needs no invitation id.
+        """
+        if isinstance(locs, dict) and locs.get("content") == []:
+            self._location_known = True
+            return
         try:
             location = locs["content"][0]
             if location["isGuestLocation"]:
@@ -193,17 +199,10 @@ class Connection:
         self._location_known = True
 
     async def find_location(self) -> None:
-        """Discover the location, unless that worked before or the caller chose one.
-
-        An account without any location is no guest, so it needs no invitation id.
-        """
+        """Discover the location, unless that worked before or the caller chose one."""
         if self._location_known or self.invitation_id or not self.has_app_login:
             return
-        locs = await self.get(LOCATION_URL, oauth=True)
-        if isinstance(locs, dict) and locs.get("content") == []:
-            self._location_known = True
-        else:
-            self._use_first_location(locs)
+        self._use_first_location(await self.get(LOCATION_URL, oauth=True))
 
     async def discoverHubs(self) -> None:
         """Remember the id of the first hub of the account (needed for tariffs)."""

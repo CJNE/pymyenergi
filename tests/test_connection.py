@@ -561,6 +561,18 @@ async def test_guest_location_adds_invitation_id(app_connection, httpx_mock):
     assert app_connection.invitation_id == "inv1"
 
 
+async def test_account_without_locations_is_no_guest(app_connection, httpx_mock):
+    """An empty list is a valid answer: no invitation id, and no second question."""
+    httpx_mock.add_response(
+        url="https://myaccount.myenergi.com/api/Location", json={"content": []}
+    )
+
+    await app_connection.discoverLocations()
+    await app_connection.find_location()
+
+    assert app_connection.invitation_id == ""
+
+
 # The server name in the reply is used as a host that receives the Digest login.
 # Only myenergi hosts may be used, so a bad or tampered reply cannot send the
 # hub password somewhere else.
@@ -966,7 +978,6 @@ async def test_debug_log_hides_query_values(app_connection, httpx_mock, caplog):
 ODD_DISCOVERY_REPLIES = [
     pytest.param({}, id="no-content"),
     pytest.param({"content": None}, id="content-null"),
-    pytest.param({"content": []}, id="empty-list"),
     pytest.param({"content": [{}]}, id="no-fields"),
     pytest.param({"status": False, "content": {"hubs": []}}, id="no-hubs"),
 ]
@@ -982,6 +993,16 @@ async def test_odd_discovery_reply_is_a_myenergi_error(
 
     with pytest.raises(MyenergiException, match="Unexpected response"):
         await getattr(app_connection, method)()
+
+
+async def test_hub_discovery_reply_with_an_empty_list_is_an_error(
+    app_connection, httpx_mock
+):
+    """Only the locations are a list; for the hubs a list is an unexpected reply."""
+    httpx_mock.add_response(json={"content": []})
+
+    with pytest.raises(MyenergiException, match="Unexpected response"):
+        await app_connection.discoverHubs()
 
 
 @pytest.mark.parametrize(
