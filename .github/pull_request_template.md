@@ -19,6 +19,6 @@ not check; there is no way to test against a real myenergi hub in CI. -->
 ## Checklist
 
 - [ ] One concern in this PR
-- [ ] `pytest tests` passes, and `ruff check .` and `ruff format --check .` are clean
+- [ ] `pytest tests` and `mypy` pass, and `ruff check .` and `ruff format --check .` are clean
 - [ ] No public method or property renamed or removed (or a deprecation is included)
 - [ ] If AI tools helped, I have read the diff and can explain every change
