@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections import Counter
 from collections.abc import Awaitable
 from collections.abc import Callable
 from time import monotonic
@@ -14,7 +15,7 @@ _LOGGER = logging.getLogger(__name__)
 
 # Seconds between reads of app settings. They only change when someone changes them.
 APP_SETTINGS_INTERVAL = 300
-# Seconds a background read may take, retries included. The hub data waits for it.
+# Seconds a read may take, retries included. The hub data may wait for it.
 APP_READ_TIMEOUT = 30
 
 
@@ -24,7 +25,7 @@ def app_read_due(read_at: float | None) -> bool:
 
 
 class AppRead:
-    """Timing and warnings of one kind of app settings read of one device.
+    """Timing and warnings of one kind of read from the app, of a device or account.
 
     The read is due every 5 minutes, also after a failed one. A failure is
     warned about once, until a read works again.
@@ -75,8 +76,24 @@ class ExportMarginMixin(BaseDevice):
     ) -> None:
         # Settings read from the app; the hub does not send them
         self._extra_data: dict[str, Any] = {}
+        # How often each of them was changed from here
+        self._changes: Counter[str] = Counter()
         self._export_margin_read = AppRead("export margin")
         super().__init__(connection, serialno, data)
+
+    def _keep_change(self, setting: str, value: Any) -> None:
+        """Remember a setting that the app accepted."""
+        self._extra_data[setting] = value
+        self._changes[setting] += 1
+
+    def _keep_reading(self, setting: str, value: Any, changes: int) -> None:
+        """Remember a setting that was read, unless it was changed meanwhile.
+
+        `changes` is the number of changes when the read began. After a change
+        the answer may still hold the value from before it.
+        """
+        if self._changes[setting] == changes:
+            self._extra_data[setting] = value
 
     async def _refresh_export_margin(self) -> None:
         """Read the export margin from the app, if there is an app login.
@@ -87,6 +104,7 @@ class ExportMarginMixin(BaseDevice):
             await self._export_margin_read.run(self._read_export_margin)
 
     async def _read_export_margin(self) -> None:
+        changes = self._changes["exportMargin"]
         settings = await self.app_settings()
         # A reply of the wrong type leaves the margin unknown
         if not isinstance(settings, dict):
@@ -94,7 +112,8 @@ class ExportMarginMixin(BaseDevice):
         config = settings.get("config")
         if not isinstance(config, dict):
             config = {}
-        self._extra_data["exportMargin"] = as_int(config.get("exportMargin"))
+        margin = as_int(config.get("exportMargin"))
+        self._keep_reading("exportMargin", margin, changes)
 
     @property
     def export_margin(self) -> int | None:
@@ -126,5 +145,5 @@ class ExportMarginMixin(BaseDevice):
         # The app answers {"success": true, "commandId": "..."} (recorded 21 Dec 2026)
         if not isinstance(reply, dict) or reply.get("success") is not True:
             return False
-        self._extra_data["exportMargin"] = margin
+        self._keep_change("exportMargin", margin)
         return True

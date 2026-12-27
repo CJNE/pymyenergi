@@ -23,6 +23,14 @@ class AppServer(FakeAppLogin):
     def __init__(self):
         self.asked = []
         self.location_error = None
+        # A part of a request, and what happens before its answer arrives
+        self.during = None, None
+
+    async def _ask(self, request):
+        self.asked.append(request)
+        part, event = self.during
+        if part and part in request:
+            await event()
 
     async def find_location(self):
         self.asked.append("location")
@@ -30,14 +38,20 @@ class AppServer(FakeAppLogin):
             raise self.location_error
 
     async def get(self, url, data=None, oauth=False):
-        self.asked.append(url)
+        await self._ask(url)
         if "LibbiMode" in url:
             return {"content": {str(LIBBI): True}}
         return {"content": {"energyTarget": 5000}}
 
     async def trpc_get(self, procedure, payload):
-        self.asked.append(f"margin {payload['deviceSerialNo']}")
+        await self._ask(f"margin {payload['deviceSerialNo']}")
         return {"config": {"exportMargin": 150}}
+
+    async def put(self, url, data=None, oauth=False):
+        return {"status": True}
+
+    async def trpc_post(self, procedure, payload):
+        return {"success": True}
 
 
 @pytest.fixture(name="server")
@@ -129,3 +143,43 @@ async def test_refresh_reads_the_app_settings_by_default(monkeypatch, server):
     assert client.devices[LIBBI].charge_target == 5
     assert client.devices[ZAPPI].export_margin == 150
     assert "location" not in server.asked
+
+
+@pytest.mark.parametrize(
+    ("setting", "request_part", "sent", "chosen", "in_app"),
+    [
+        ("charge_from_grid", "LibbiMode", False, False, True),
+        ("charge_target", "LibbiChargeSetup", 8000, 8, 5),
+        ("export_margin", f"margin {LIBBI}", 300, 300, 150),
+    ],
+)
+async def test_a_change_during_a_read_is_kept(
+    monkeypatch, server, clock, setting, request_part, sent, chosen, in_app
+):
+    """The answer that was on its way is older than the choice; the next read counts."""
+    client = poll_a_site(monkeypatch, server, read_app_settings=False)
+    await client.refresh()
+    libbi = client.devices[LIBBI]
+    server.during = request_part, lambda: getattr(libbi, f"set_{setting}")(sent)
+
+    await client.refresh_app_settings()
+
+    assert getattr(libbi, setting) == chosen
+
+    server.during = None, None
+    clock[0] += 300
+    await client.refresh_app_settings()
+
+    assert getattr(libbi, setting) == in_app
+
+
+async def test_a_change_does_not_hold_back_other_settings(monkeypatch, server):
+    """Only the changed setting ignores an answer that was on its way."""
+    client = poll_a_site(monkeypatch, server, read_app_settings=False)
+    await client.refresh()
+    libbi = client.devices[LIBBI]
+    server.during = "LibbiMode", lambda: libbi.set_export_margin(300)
+
+    await client.refresh_app_settings()
+
+    assert libbi.charge_from_grid is True
