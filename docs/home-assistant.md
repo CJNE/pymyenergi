@@ -34,7 +34,7 @@ The integration passes Home Assistant's shared httpx client to `Connection`, wit
 | Tariff (app login) | Every hour | `Hub`, see [Hub](library.md#hub) |
 
 - A failed energy read keeps the last values.
-- A device that is missing from the replies for 5 minutes becomes unavailable (`missing_since`).
+- A device that is missing from the last reply is unavailable until it is back (`is_gone`).
 - A value the library does not know shows as unknown.
 
 ## Entities

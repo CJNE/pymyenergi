@@ -74,7 +74,7 @@ print(client.power_grid, client.energy_imported)
 
 `MyenergiClient(conn, read_app_settings=False)` leaves all app settings out of `refresh()`: the export margin, and the charge target and charging from the grid of a Libbi. Call `refresh_app_settings()` when it suits you, for example in the background. A slow app server then does not delay the devices.
 
-A device that is missing from a reply is kept, with its last values, and updated again when it returns. `missing_since` tells since when. After 5 minutes its values are left out of the site totals. Keeping the device is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
+A device that is missing from a reply is kept, with its last values, and updated again when it returns. `missing_since` tells since when. Until it returns, its values are left out of the site totals. Keeping the device is on purpose: Home Assistant and other callers hold on to the device object. A device you remove for good is gone after a restart.
 
 `client.hub` is the [Hub](#hub), which holds the tariff. `refresh()` does not read it.
 
@@ -110,7 +110,7 @@ await zappi.refresh()
 | `clamps` | All clamps of the device in a list, CT1 first |
 | `ct_groups` | Power added up per CT name |
 | `missing_since` | UTC time since when the hub's replies leave the device out, `None` when it is there |
-| `is_gone` | `True` once it has been missing for 5 minutes; its values are then left out of the site totals |
+| `is_gone` | `True` while the last reply left it out; its values are then left out of the site totals |
 | `is_vhub_enabled` | The device has a built-in hub that is in use |
 | `refresh()` | Read this device again |
 | `refresh_history_data(from_date, how_long, resolution)` | Store energy in `history_data`, and `from_date` in `history_start`. A failed read leaves both as they were |
