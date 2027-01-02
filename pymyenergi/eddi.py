@@ -3,6 +3,7 @@ from .base_device import MeteredDevice
 from .base_device import scaled
 from .exceptions import unexpected_response
 from .values import as_int
+from .values import shown
 
 MODE_NORMAL = 1
 MODE_STOPPED = 0
@@ -157,13 +158,13 @@ class Eddi(MeteredDevice):
         if self.name:
             name = f" {self.name}"
         ret = ret + f"Eddi S/N {self.serial_number}"
-        ret = ret + f"{name} version {self.firmware_version}\n\n"
+        ret = ret + f"{name} version {shown(self.firmware_version)}"
         if short_format:
             return ret
         ret = ret.center(80, "-") + "\n"
-        ret = ret + f"Active heater:   {self.active_heater}\n"
-        ret = ret + f"Eddi priority:   {self.priority}\n"
-        ret = ret + f"Heater priority: {self.heater_priority}\n"
+        ret = ret + f"Active heater:   {shown(self.active_heater)}\n"
+        ret = ret + f"Eddi priority:   {shown(self.priority)}\n"
+        ret = ret + f"Heater priority: {shown(self.heater_priority)}\n"
         if self.is_boosting:
             ret = ret + f"Boosting, {self.remaining_boost_time} seconds left\n"
         ret = ret + self._show_clamps()

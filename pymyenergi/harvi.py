@@ -24,6 +24,4 @@ class Harvi(BaseDevice):
         if short_format:
             return ret
         ret = ret.center(80, "-") + "\n"
-        for number, ct in enumerate(self.clamps, start=1):
-            ret = ret + f"CT {number} {ct.name} {ct.power}W phase {ct.phase}\n"
-        return ret
+        return ret + self._show_clamps()

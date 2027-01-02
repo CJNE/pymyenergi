@@ -46,3 +46,8 @@ def as_bool(value: Any) -> bool | None:
     if value in (0, 1):
         return bool(value)
     return None
+
+
+def shown(value: object, unit: str = "") -> str:
+    """A value with its unit for people to read, "unknown" for None."""
+    return "unknown" if value is None else f"{value}{unit}"

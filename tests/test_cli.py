@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import sys
 from argparse import Namespace
 from unittest.mock import AsyncMock
@@ -12,6 +13,7 @@ import pytest
 
 from pymyenergi.cli import cli
 from pymyenergi.cli import main
+from pymyenergi.exceptions import MyenergiException
 from pymyenergi.exceptions import UnsupportedCommand
 from pymyenergi.exceptions import WrongAppCredentials
 
@@ -388,3 +390,91 @@ async def test_an_eddi_target_may_have_capitals():
         await main(arguments("eddi", "boost", ["Heater1", "20"]))
 
     eddi.manual_boost.assert_awaited_once_with("heater1", 20)
+
+
+def app_login(command, action, arg=()):
+    """Arguments with an app login"""
+    args = arguments(command, action, arg)
+    args.skip_oauth = False
+    args.app_email = "me@example.com"
+    args.app_password = "secret"
+    return args
+
+
+@pytest.mark.asyncio
+async def test_a_hub_command_works_while_the_app_server_is_down(libbi, capsys):
+    """Stopping a charge only needs the hub."""
+    libbi.stop_charge = AsyncMock()
+    conn = AsyncMock()
+    conn.find_location.side_effect = MyenergiException(503)
+
+    with patch("pymyenergi.cli.Connection", return_value=conn) as connection:
+        await main(app_login("zappi", "stop"))
+
+    libbi.stop_charge.assert_awaited_once_with()
+    # The login itself may fail too, so it waits until the app is needed
+    assert connection.call_args.kwargs == {"lazy_app_login": True}
+    output = capsys.readouterr()
+    assert "Charging was stopped" in output.out
+    assert "SERVICE_MAINTENANCE" in output.err
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_app_password_still_ends_the_command(libbi):
+    """The user can correct it, so it is not only a warning."""
+    libbi.stop_charge = AsyncMock()
+    conn = AsyncMock()
+    conn.find_location.side_effect = WrongAppCredentials("APP_LOGIN_REFUSED")
+
+    with (
+        patch("pymyenergi.cli.Connection", return_value=conn),
+        pytest.raises(SystemExit) as exit_,
+    ):
+        await main(app_login("zappi", "stop"))
+
+    assert "Wrong app email or password" in exit_.value.code
+    libbi.stop_charge.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_an_action_without_a_device_fails():
+    """A script must not think that a command was sent when there is no such device."""
+    client = MagicMock(get_devices=AsyncMock(return_value=[]))
+
+    with (
+        patch("pymyenergi.cli.Connection"),
+        patch("pymyenergi.cli.MyenergiClient", return_value=client),
+        pytest.raises(SystemExit) as exit_,
+    ):
+        await main(arguments("zappi", "stop", serial=None))
+
+    assert exit_.value.code == "No zappi found"
+
+
+def test_a_password_in_the_config_file_may_hold_a_percent_sign(tmp_path, monkeypatch):
+    """ConfigParser gives % a meaning of its own unless it is told not to."""
+    (tmp_path / ".myenergi.cfg").write_text("[hub]\nserial=1\napp_password=ab%12\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["myenergi", "overview"])
+
+    with patch("pymyenergi.cli.main", new=MagicMock()) as run, patch("asyncio.run"):
+        cli()
+
+    assert run.call_args.args[0].app_password == "ab%12"
+
+
+@pytest.mark.asyncio
+async def test_debug_leaves_the_logs_of_other_libraries_off(libbi):
+    """httpx logs whole addresses, with the serial numbers that this library hides."""
+    libbi.stop_charge = AsyncMock()
+    args = arguments("zappi", "stop")
+    args.debug = True
+
+    try:
+        await main(args)
+        assert logging.getLogger("pymyenergi").isEnabledFor(logging.DEBUG)
+        assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
+    finally:
+        logging.getLogger("pymyenergi").setLevel(logging.NOTSET)
+        logging.root.setLevel(logging.WARNING)

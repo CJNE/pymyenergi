@@ -38,7 +38,7 @@ app_password=your-app-password
 | `-a`, `--app_password` | Password of the myenergi app |
 | `--skip-oauth` | Do not use or ask for the app login |
 | `-j`, `--json` | Print the raw API data as JSON. Works with `list`, `show` and `energy` |
-| `-d`, `--debug` | Print debug logging. It contains serial numbers, so check it before sharing |
+| `-d`, `--debug` | Print the debug logging of this library. It hides serial numbers and logins |
 | `--version` | Print the version. No login needed |
 | `-h`, `--help` | Print help. Also works after a command: `myenergi zappi --help` |
 
@@ -172,7 +172,9 @@ myenergi libbi exportmargin 100
 - "Today" starts at midnight UTC, not local time.
 - `show` has no energy of today. Use `energy` or `overview` for that.
 - `energy` prints kWh, but `--json energy` prints the raw rows in joules. See [Backend APIs](api.md#energy-history).
-- An action that fails exits with code 1, so scripts can check for it.
+- An action that fails exits with code 1, so scripts can check for it. So does an action for a kind of device that you do not have.
+- A value that myenergi did not send is shown as `unknown`.
+- While the app server is down, commands that only need the hub still work.
 - An action that succeeds was accepted by myenergi. Run `show` to see whether the device did it.
 
 ## Troubleshooting
