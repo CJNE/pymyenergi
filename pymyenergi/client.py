@@ -135,17 +135,18 @@ class MyenergiClient:
     def _calculate_totals(self) -> None:
         """Calculate current data totals"""
         self._totals = {CT_GRID: None, CT_GENERATION: None}
-        source = None
         for device in self._present_devices():
             for clamp in device.clamps:
                 if clamp.is_assigned:
                     self._totals[clamp.name] = add_power(
                         self._totals.get(clamp.name), clamp.power
                     )
-            if isinstance(device, MeteredDevice):
-                source = device
-        if source is None:
+        devices = [d for d in self._present_devices() if isinstance(d, MeteredDevice)]
+        if not devices:
             return
+        # The values of a device that missed a reply are old, so others go first
+        up_to_date = [d for d in devices if d.missing_since is None]
+        source = (up_to_date or devices)[-1]
 
         self._totals[FREQUENCY_GRID] = source.supply_frequency
         self._totals[VOLTAGE_GRID] = source.supply_voltage
@@ -238,14 +239,17 @@ class MyenergiClient:
         self._data = data["devices"]
         self._keys = data["keys"]
         # All at once, so they are numbered as in ha-myenergi diagnostics
-        register_serials(
+        serials = {
             device["sno"]
             for grp in self._data
             for key, devices in grp.items()
             if key in DEVICE_TYPES
             for device in devices
-            if "sno" in device
-        )
+            if device.get("sno") is not None
+        }
+        register_serials(serials)
+        if self.devices and not serials <= self.devices.keys():
+            await self._refresh_names()
         seen = set()
         for grp in self._data:
             self._firmware_version = as_str(grp.get("fwv")) or self._firmware_version
@@ -262,6 +266,13 @@ class MyenergiClient:
                     _LOGGER.debug("Unknown device type: %s", kind)
         self._mark_missing(seen)
         self._calculate_totals()
+
+    async def _refresh_names(self) -> None:
+        """Read the names again, which are older than a device that was just added."""
+        try:
+            self._keys = await self._fetch_keys()
+        except MyenergiException as err:
+            _LOGGER.debug("Could not read the device names: %s", err)
 
     def _warn_no_serial(self, kind: str) -> None:
         """Warn once about a device that cannot be told apart from others."""
@@ -356,16 +367,21 @@ class MyenergiClient:
         if first_error is not None:
             raise first_error
 
+    async def _fetch_keys(self) -> dict[str, list[Any]]:
+        """Read the names of the site and the devices"""
+        url = "/cgi-get-app-key-"
+        keys = await self._connection.get(url)
+        if not isinstance(keys, dict) or not all(
+            isinstance(v, list) for v in keys.values()
+        ):
+            raise unexpected_response(url, keys)
+        return keys
+
     async def fetch_data(self) -> dict[str, Any]:
         """Fetch data from myenergi"""
         keys = self._keys
         if keys is None:
-            url = "/cgi-get-app-key-"
-            keys = await self._connection.get(url)
-            if not isinstance(keys, dict) or not all(
-                isinstance(v, list) for v in keys.values()
-            ):
-                raise unexpected_response(url, keys)
+            keys = await self._fetch_keys()
         url = "/cgi-jstatus-*"
         devices = await self._connection.get(url)
         if not isinstance(devices, list) or not all(map(_is_device_group, devices)):

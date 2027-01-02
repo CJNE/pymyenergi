@@ -67,6 +67,24 @@ async def test_a_device_missing_shortly_still_counts():
     assert client.power_charging == 7000
 
 
+async def test_a_missing_device_is_not_the_source_of_the_site_power():
+    """Grid power is what a device reports now, not what a missing one said before."""
+    client = await client_after_zappi_2_left(minutes_ago=4)
+
+    assert client.power_grid == -300
+
+
+async def test_a_missing_device_is_the_source_when_there_is_no_other():
+    """A single device that misses one reply does not make the grid power unknown."""
+    conn = SiteConnection([{"zappi": [zappi(1, 100, 0)]}])
+    client = MyenergiClient(conn)
+    await client.refresh()
+    conn.status = [{"zappi": []}]
+    await client.refresh()
+
+    assert client.power_grid == 100
+
+
 async def test_a_gone_device_is_not_the_source_of_the_energy_totals():
     """Energy totals come from a device that is still there."""
     client = await client_after_zappi_2_left(minutes_ago=6)
