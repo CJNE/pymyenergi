@@ -41,7 +41,7 @@ Your hub can be on another server than `s18`. The library finds it like this:
 1. It asks `https://director.myenergi.net/cgi-jstatus-E`.
 2. The reply header `X_MYENERGI-asn` names the server, for example `s18.myenergi.net`.
 3. Later requests go to that server. Every reply repeats the header, so the library follows when a hub moves.
-4. After a timeout, a lost connection or a server error, it asks the director again.
+4. After a timeout, a lost connection or a server error, it asks the director again. When the director gives no server, the library keeps the one it had.
 
 Only names under `myenergi.net` are accepted, because that server receives the login.
 

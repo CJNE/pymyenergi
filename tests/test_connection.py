@@ -16,6 +16,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 import pytest_asyncio
+import requests
 from botocore.exceptions import ClientError
 from botocore.exceptions import EndpointConnectionError
 from pycognito.exceptions import ForceChangePasswordException
@@ -208,6 +209,31 @@ async def test_unreachable_director_keeps_the_known_server(connection, httpx_moc
     assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"status_code": 503},
+        {"status_code": 503, "headers": {"X_MYENERGI-asn": SERVER_B}},
+        {"headers": {"X_MYENERGI-asn": "evil.example"}},
+        {"status_code": 200},
+    ],
+)
+async def test_director_error_keeps_the_known_server(connection, httpx_mock, answer):
+    """A director that answers with an error does not block a server that works."""
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
+    server_reply(httpx_mock, SERVER_A, status_code=500)
+    with pytest.raises(MyenergiException):
+        await connection.get("/cgi-jstatus-Z")
+
+    httpx_mock.add_response(url=DIRECTOR, **answer)
+    server_reply(httpx_mock, SERVER_A, json={"ok": 1})
+    assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
+    # The director is asked again, until it names a server
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_B})
+    server_reply(httpx_mock, SERVER_B, json={"ok": 2})
+    assert await connection.get("/cgi-jstatus-Z") == {"ok": 2}
+
+
 async def test_connect_timeout_is_a_timeout_exception(connection, httpx_mock):
     """Any httpx timeout (not only a slow read) is reported as TimeoutException."""
     httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
@@ -234,6 +260,17 @@ async def test_connection_error_is_a_myenergi_exception_and_asks_director_again(
     httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_B})
     server_reply(httpx_mock, SERVER_B, json={"ok": 1})
     assert await connection.get("/cgi-jstatus-Z") == {"ok": 1}
+
+
+async def test_damaged_hub_reply_is_a_myenergi_exception(connection, httpx_mock):
+    """A reply that cannot be unpacked is a MyenergiException, not a raw httpx error."""
+    httpx_mock.add_response(url=DIRECTOR, headers={"X_MYENERGI-asn": SERVER_A})
+    httpx_mock.add_exception(
+        httpx.DecodingError("not gzip"), url=f"https://{SERVER_A}/cgi-jstatus-Z"
+    )
+    with pytest.raises(MyenergiException) as error:
+        await connection.get("/cgi-jstatus-Z")
+    assert error.value.message == "CONNECTION_ERROR"
 
 
 async def test_request_uses_the_configured_timeout(httpx_mock):
@@ -363,6 +400,20 @@ async def test_refused_renewal_signs_in_again(app_connection, httpx_mock):
     """An expired login (Cognito refresh token) is replaced without bothering the user."""
     refused = ClientError({"Error": {"Code": "NotAuthorizedException"}}, "InitiateAuth")
     app_connection.oauth.check_token.side_effect = refused
+    app_connection.oauth.access_token = "new-token"
+    httpx_mock.add_response(url="https://myaccount.myenergi.com/api/Location", json={})
+
+    await app_connection.get("/api/Location", oauth=True)
+
+    request = httpx_mock.get_requests()[0]
+    assert request.headers["Authorization"] == "Bearer new-token"
+    assert app_connection.oauth.authenticate.call_count == 2
+
+
+async def test_new_signing_keys_sign_in_again(app_connection, httpx_mock):
+    """A token signed with a new key is not refused until the program restarts."""
+    # pycognito keeps the old keys, and takes the first of an empty list
+    app_connection.oauth.check_token.side_effect = IndexError("list index out of range")
     app_connection.oauth.access_token = "new-token"
     httpx_mock.add_response(url="https://myaccount.myenergi.com/api/Location", json={})
 
@@ -757,9 +808,17 @@ async def test_hub_login_failure_is_not_an_app_login_failure(connection, httpx_m
     assert not isinstance(error.value, WrongAppCredentials)
 
 
-async def test_app_request_wraps_a_transport_error(app_connection, httpx_mock):
-    """A refused or reset connection to the app API is a MyenergiException, not an httpx error."""
-    httpx_mock.add_exception(httpx.ConnectError("refused"))
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx.ConnectError("refused"),
+        httpx.DecodingError("not gzip"),
+        httpx.TooManyRedirects("loop"),
+    ],
+)
+async def test_app_request_wraps_an_httpx_error(app_connection, httpx_mock, failure):
+    """A refused connection or damaged reply of the app API is a MyenergiException."""
+    httpx_mock.add_exception(failure)
 
     with pytest.raises(MyenergiException):
         await app_connection.trpc_get(
@@ -818,10 +877,21 @@ async def test_app_login_failing_for_another_reason_is_a_myenergi_error():
     assert not isinstance(error.value, WrongCredentials)
 
 
-async def test_app_login_network_failure_is_a_myenergi_error():
-    """A boto network error at login is a MyenergiException."""
-    with pytest.raises(MyenergiException):
-        connection_with_login_error(EndpointConnectionError(endpoint_url="x"))
+@pytest.mark.parametrize(
+    "failure",
+    [
+        EndpointConnectionError(endpoint_url="x"),
+        # pycognito reads the signing keys with requests
+        requests.exceptions.ConnectionError("no route"),
+        requests.exceptions.ReadTimeout("no answer"),
+    ],
+)
+async def test_app_login_network_failure_is_a_myenergi_error(failure):
+    """A network error at login is a MyenergiException, whoever raised it."""
+    with pytest.raises(MyenergiException) as error:
+        connection_with_login_error(failure)
+
+    assert not isinstance(error.value, WrongCredentials)
 
 
 async def test_hub_reply_that_is_not_json_is_a_myenergi_error(connection, httpx_mock):
@@ -980,6 +1050,7 @@ ODD_DISCOVERY_REPLIES = [
     pytest.param({"content": None}, id="content-null"),
     pytest.param({"content": [{}]}, id="no-fields"),
     pytest.param({"status": False, "content": {"hubs": []}}, id="no-hubs"),
+    pytest.param({"status": False, "content": []}, id="refused"),
 ]
 
 

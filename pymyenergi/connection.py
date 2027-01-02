@@ -25,8 +25,10 @@ from .exceptions import redact_query
 from .exceptions import unexpected_response
 
 _LOGGER = logging.getLogger(__name__)
-# What pycognito raises when a Cognito call fails
-_COGNITO_ERRORS = (ClientError, BotoCoreError, WarrantException)
+# What pycognito raises when a Cognito call fails. It reads the signing keys with
+# requests, whose errors are OSErrors, and takes the first of an empty list when
+# a token is signed with a key it does not know.
+_COGNITO_ERRORS = (ClientError, BotoCoreError, WarrantException, OSError, IndexError)
 # Error codes that need the user: the same request would be refused again
 _REFUSED_CODES = (
     "NotAuthorizedException",
@@ -187,6 +189,8 @@ class Connection:
 
         An account without any location is no guest, so it needs no invitation id.
         """
+        if isinstance(locs, dict) and locs.get("status") is False:
+            raise unexpected_response(LOCATION_URL, locs)
         if isinstance(locs, dict) and locs.get("content") == []:
             self._location_known = True
             return
@@ -218,7 +222,8 @@ class Connection:
         """Renew the app access token if it expired (or always, with force).
 
         Signs in first if that has not happened yet (lazy_app_login), and again
-        if the renewal is refused (the login expired or the password changed).
+        if the renewal is refused (the login expired or the password changed) or
+        myenergi has new signing keys, which only a new login reads.
         A refused password is not sent again by this connection.
         """
         with self._token_lock:
@@ -233,7 +238,8 @@ class Connection:
                         self.oauth.check_token()
                 except _COGNITO_ERRORS as err:
                     error = _app_login_error(err)
-                    if not isinstance(error, WrongAppCredentials):
+                    new_keys = isinstance(err, IndexError)
+                    if not new_keys and not isinstance(error, WrongAppCredentials):
                         raise error from err
                     self._app_login()
                     return
@@ -286,8 +292,8 @@ class Connection:
                     raise TimeoutException() from None
                 await _pause(_wait_before_retry(attempt))
                 continue
-            except httpx.TransportError as err:
-                # Connection refused, reset, DNS failure and so on
+            except httpx.RequestError as err:
+                # Connection refused, reset, DNS failure, damaged reply and so on
                 raise MyenergiException("CONNECTION_ERROR") from err
             _LOGGER.debug("%s status %s", method, response.status_code)
             status = response.status_code
@@ -311,7 +317,7 @@ class Connection:
     async def _find_server(self) -> None:
         """Ask the director which myenergi server holds this hub.
 
-        When it cannot be reached, the server of before is used again.
+        When it gives no server, the one of before is used again.
         """
         _LOGGER.debug("Get Myenergi base url from director")
         try:
@@ -328,10 +334,16 @@ class Connection:
                 # No server known yet, so there is nothing to send the request to
                 raise MyenergiException("DIRECTOR_UNREACHABLE") from err
             return
-        self._checkMyenergiServerURL(response)
-        # A 401 is left to the server, which answers it as WrongCredentials
-        if response.status_code > 299 and response.status_code != 401:
-            raise MyenergiException(response.status_code)
+        try:
+            # A 401 is left to the server, which answers it as WrongCredentials
+            if response.status_code > 299 and response.status_code != 401:
+                raise MyenergiException(response.status_code)
+            self._checkMyenergiServerURL(response)
+        except MyenergiException as err:
+            if self.base_url is None:
+                raise
+            _LOGGER.debug("The director gave no server: %s", err)
+            return
         self.do_query_asn = False
 
     async def _send_hub(self, method: str, url: str, json: Any = None) -> Any:
@@ -353,8 +365,8 @@ class Connection:
             # Might be a server problem, so ask the director again next time
             self.do_query_asn = True
             raise TimeoutException() from err
-        except httpx.TransportError as err:
-            # Connection refused, reset, DNS failure and so on
+        except httpx.RequestError as err:
+            # Connection refused, reset, DNS failure, damaged reply and so on
             self.do_query_asn = True
             raise MyenergiException("CONNECTION_ERROR") from err
         _LOGGER.debug("%s status %s", method, response.status_code)

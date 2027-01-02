@@ -9,8 +9,10 @@ from .exceptions import unexpected_response
 
 
 def _content(reply: Any, url: str) -> Any:
-    """The content of an app reply; a reply without it (an error object) is an error."""
-    if not isinstance(reply, dict) or "content" not in reply:
+    """The content of an app reply. A refusal is an error, also one with content."""
+    if not isinstance(reply, dict) or reply.get("status") is False:
+        raise unexpected_response(url, reply)
+    if "content" not in reply:
         raise unexpected_response(url, reply)
     return reply["content"]
 
