@@ -410,18 +410,15 @@ async def test_refused_renewal_signs_in_again(app_connection, httpx_mock):
     assert app_connection.oauth.authenticate.call_count == 2
 
 
-async def test_new_signing_keys_sign_in_again(app_connection, httpx_mock):
-    """A token signed with a new key is not refused until the program restarts."""
+async def test_new_signing_keys_are_a_myenergi_error(app_connection):
+    """The caller can handle it, and a new connection reads the new keys."""
     # pycognito keeps the old keys, and takes the first of an empty list
     app_connection.oauth.check_token.side_effect = IndexError("list index out of range")
-    app_connection.oauth.access_token = "new-token"
-    httpx_mock.add_response(url="https://myaccount.myenergi.com/api/Location", json={})
 
-    await app_connection.get("/api/Location", oauth=True)
+    with pytest.raises(MyenergiException) as error:
+        await app_connection.get("/api/Location", oauth=True)
 
-    request = httpx_mock.get_requests()[0]
-    assert request.headers["Authorization"] == "Bearer new-token"
-    assert app_connection.oauth.authenticate.call_count == 2
+    assert not isinstance(error.value, WrongCredentials)
 
 
 async def test_renewal_failing_for_another_reason_is_a_myenergi_error(
