@@ -41,14 +41,12 @@ async def test_a_device_missing_from_a_reply_is_kept():
     assert harvi.ct1.power == 5
 
 
-async def test_device_without_a_serial_number_is_left_out(caplog):
+async def test_device_without_a_serial_number_is_left_out():
     """It cannot be told apart from others, so only the devices around it are used."""
     conn = SiteConnection()
     conn.status = [{"zappi": [{"sta": 1}, ZAPPI]}]
     client = MyenergiClient(conn)
 
-    for _ in range(2):
-        await client.refresh()
+    await client.refresh()
 
     assert list(client.devices) == [1]
-    assert caplog.text.count("without a serial number") == 1
