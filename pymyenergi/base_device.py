@@ -83,6 +83,11 @@ class CT:
         return "grid" in self._name.lower()
 
 
+def start_of_today() -> datetime:
+    """Midnight UTC, where the energy of today starts"""
+    return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def name_at(names: list[str], code: Any) -> str | None:
     """The name for a status code from the API, or None if the code is unknown."""
     if not isinstance(code, int):
@@ -263,9 +268,7 @@ class BaseDevice(ABC):
 
     async def energy_today(self, raw_response: bool = False) -> Any:
         """Energy since midnight UTC, see fetch_history_data"""
-        today = datetime.now(UTC)
-        today = today.replace(hour=0, minute=0, second=0, microsecond=0)
-        return await self.history_energy_hours(today, 24, raw_response)
+        return await self.history_energy_hours(start_of_today(), 24, raw_response)
 
     async def history_energy_minutes(
         self,
@@ -476,6 +479,11 @@ class BaseDevice(ABC):
                 text += f" phase {ct.phase}"
             text += "\n"
         return text
+
+    def _show_name(self) -> str:
+        """Kind, serial number and name, the first words of show()"""
+        name = f" {self.name}" if self.name else ""
+        return f"{self.kind.capitalize()} S/N {self.serial_number}{name}"
 
     def __str__(self) -> str:
         return f"{self.kind} S/N: {self._serialno}"

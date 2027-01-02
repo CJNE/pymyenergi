@@ -15,12 +15,7 @@ class Harvi(BaseDevice):
 
     def show(self, short_format: bool = False) -> str:
         """Returns a string with all data in human readable format"""
-        ret = ""
-        name = ""
-        if self.name:
-            name = f" {self.name}"
-        ret = ret + f"Harvi S/N {self.serial_number}"
-        ret = ret + f"{name}"
+        ret = self._show_name()
         if short_format:
             return ret
         ret = ret.center(80, "-") + "\n"

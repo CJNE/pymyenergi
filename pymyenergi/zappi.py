@@ -362,12 +362,8 @@ class Zappi(ExportMarginMixin, MeteredDevice):
 
     def show(self, short_format: bool = False) -> str:
         """Returns a string with all data in human readable format"""
-        name = ""
-        ret = ""
-        if self.name:
-            name = f" {self.name}"
-        ret = ret + f"Zappi S/N {self.serial_number}"
-        ret = ret + f"{name} version {shown(self.firmware_version)}"
+        ret = self._show_name()
+        ret = ret + f" version {shown(self.firmware_version)}"
         if self.update_available:
             ret = ret + " (update available)"
         if short_format:

@@ -23,11 +23,12 @@ from . import HOUR
 from . import LIBBI
 from . import VOLTAGE_GRID
 from . import ZAPPI
+from .app_read import AppRead
 from .base_device import BaseDevice
 from .base_device import MeteredDevice
 from .base_device import add_power
+from .base_device import start_of_today
 from .eddi import Eddi
-from .export_margin import AppRead
 from .export_margin import ExportMarginMixin
 from .harvi import Harvi
 from .hub import Hub
@@ -328,9 +329,7 @@ class MyenergiClient:
 
     async def refresh_history_today(self) -> None:
         """Refresh the energy since midnight UTC"""
-        today = datetime.now(UTC)
-        today = today.replace(hour=0, minute=0, second=0, microsecond=0)
-        return await self.refresh_history(today, 24, HOUR)
+        return await self.refresh_history(start_of_today(), 24, HOUR)
 
     async def refresh_history(
         self, from_date: datetime, how_long: int, resolution: str
