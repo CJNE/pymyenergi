@@ -19,6 +19,7 @@ from .values import as_bool
 from .values import as_float
 from .values import as_int
 from .values import as_str
+from .values import shown
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -464,6 +465,18 @@ class BaseDevice(ABC):
     def show(self, short_format: bool = False) -> str:
         """All data in human readable format, or only the name in short"""
 
+    def _show_clamps(self) -> str:
+        """The clamp lines of show(); CT4 to CT6 only when they are assigned"""
+        text = ""
+        for number, ct in enumerate(self.clamps, start=1):
+            if number > 3 and not ct.is_assigned:
+                continue
+            text += f"CT {number} {ct.name} {shown(ct.power, 'W')}"
+            if ct.phase is not None:
+                text += f" phase {ct.phase}"
+            text += "\n"
+        return text
+
     def __str__(self) -> str:
         return f"{self.kind} S/N: {self._serialno}"
 
@@ -548,14 +561,6 @@ class MeteredDevice(BaseDevice):
     def energy_green(self) -> float | None:
         """Device green energy from history data"""
         return self.history_data.get("device_green")
-
-    def _show_clamps(self) -> str:
-        """The clamp lines of show(); CT4 to CT6 only when they are assigned"""
-        return "".join(
-            f"CT {number} {ct.name} {ct.power}W\n"
-            for number, ct in enumerate(self.clamps, start=1)
-            if number <= 3 or ct.is_assigned
-        )
 
     def _show_energy(self) -> str:
         """The energy lines of show(), only for history that was read"""

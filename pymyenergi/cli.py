@@ -223,12 +223,28 @@ def ask_app_login(args: Namespace) -> tuple[str, str]:
     return email, args.app_password or getpass(prompt="App password: ")
 
 
+async def prepare_app_login(conn: Connection) -> None:
+    """Sign in to the app and find the location, which a guest account needs.
+
+    Most commands only need the hub, so they go on while the app cannot be reached.
+    """
+    try:
+        await conn.find_location()
+    except WrongAppCredentials:
+        raise
+    except MyenergiException as err:
+        print(f"The myenergi app is not available: {err}", file=sys.stderr)
+
+
 async def find_devices(
     client: MyenergiClient, conn: Connection, args: Namespace
 ) -> list[BaseDevice]:
     """The devices that `myenergi <kind> [-s serial]` is about, with their data"""
     if args.serial is None:
-        return await client.get_devices(args.command)
+        devices = await client.get_devices(args.command)
+        if not devices:
+            sys.exit(f"No {args.command} found")
+        return devices
     device = device_factory(conn, args.command, args.serial)
     await device.refresh()
     if args.action == "show" and not args.json:
@@ -268,12 +284,14 @@ async def main(args: Namespace) -> None:
     app_email, app_password = ask_app_login(args)
     has_app_login = bool(app_email and app_password)
     try:
-        conn = Connection(username, password, app_password, app_email)
-        if has_app_login:
-            await conn.discoverLocations()
-            await conn.discoverHubs()
         if args.debug:
-            logging.root.setLevel(logging.DEBUG)
+            # Other libraries log whole addresses, which hold serial numbers
+            logging.getLogger("pymyenergi").setLevel(logging.DEBUG)
+        conn = Connection(
+            username, password, app_password, app_email, lazy_app_login=True
+        )
+        if has_app_login:
+            await prepare_app_login(conn)
         await run_command(MyenergiClient(conn), conn, args, has_app_login)
     except WrongAppCredentials as err:
         sys.exit(f"Wrong app email or password ({err})")
@@ -286,7 +304,8 @@ async def main(args: Namespace) -> None:
 
 def cli() -> None:
     """Read the config file and the arguments, and run the command"""
-    config = configparser.ConfigParser()
+    # Without interpolation, which gives a % in a password a meaning
+    config = configparser.ConfigParser(interpolation=None)
     config["hub"] = {"serial": "", "password": "", "app_password": "", "app_email": ""}
     config.read([".myenergi.cfg", os.path.expanduser("~/.myenergi.cfg")])
     parser = argparse.ArgumentParser(prog="myenergi", description="myenergi CLI.")

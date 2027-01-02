@@ -9,6 +9,7 @@ from .base_device import not_negative
 from .base_device import scaled
 from .exceptions import UnsupportedCommand
 from .export_margin import ExportMarginMixin
+from .values import shown
 
 CHARGE_MODES = ["None", "Fast", "Eco", "Eco+", "Stopped"]
 STA_STATUS = ["Unkn0", "Paused", "Unkn2", "Charging", "Boosting", "Completed"]
@@ -366,33 +367,36 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         if self.name:
             name = f" {self.name}"
         ret = ret + f"Zappi S/N {self.serial_number}"
-        ret = ret + f"{name} version {self.firmware_version}"
+        ret = ret + f"{name} version {shown(self.firmware_version)}"
         if self.update_available:
             ret = ret + " (update available)"
         if short_format:
             return ret
         ret = ret.center(80, "-") + "\n"
-        ret = ret + f"Status: {self.status}\n"
-        ret = ret + f"Plug status: {self.plug_status}\n"
-        ret = ret + f"Locked: {self.locked}\n"
-        ret = ret + f"Charge added: {self.charge_added}\n"
-        ret = ret + f"Priority: {self.priority}\n"
-        ret = ret + f"Charge mode: {self.charge_mode} {self.num_phases} phase\n"
-        ret = ret + f"PWM: {self.pwm}%\n"
+        ret = ret + f"Status: {shown(self.status)}\n"
+        ret = ret + f"Plug status: {shown(self.plug_status)}\n"
+        ret = ret + f"Locked: {shown(self.locked)}\n"
+        ret = ret + f"Charge added: {shown(self.charge_added)}\n"
+        ret = ret + f"Priority: {shown(self.priority)}\n"
+        ret = (
+            ret
+            + f"Charge mode: {shown(self.charge_mode)} {shown(self.num_phases)} phase\n"
+        )
+        ret = ret + f"PWM: {shown(self.pwm, '%')}\n"
         ret = ret + "\n"
-        ret = ret + f"Lock when plugged in   : {self.lock_when_pluggedin}\n"
-        ret = ret + f"Lock when unplugged    : {self.lock_when_unplugged}\n"
-        ret = ret + f"Charge when locked     : {self.charge_when_locked}\n"
-        ret = ret + f"Charge session allowed : {self.charge_session_allowed}\n"
+        ret = ret + f"Lock when plugged in   : {shown(self.lock_when_pluggedin)}\n"
+        ret = ret + f"Lock when unplugged    : {shown(self.lock_when_unplugged)}\n"
+        ret = ret + f"Charge when locked     : {shown(self.charge_when_locked)}\n"
+        ret = ret + f"Charge session allowed : {shown(self.charge_session_allowed)}\n"
         ret = ret + "\n"
         ret = ret + self._show_clamps()
         ret = ret + "\n"
-        ret = ret + f"Supply voltage: {self.supply_voltage}V\n"
-        ret = ret + f"Line frequency: {self.supply_frequency}Hz\n"
-        ret = ret + f"L1 phase: {self.l1_phase}\n"
+        ret = ret + f"Supply voltage: {shown(self.supply_voltage, 'V')}\n"
+        ret = ret + f"Line frequency: {shown(self.supply_frequency, 'Hz')}\n"
+        ret = ret + f"L1 phase: {shown(self.l1_phase)}\n"
         ret = ret + "Power:\n"
-        ret = ret + f"  Grid      : {self.power_grid}W\n"
-        ret = ret + f"  Generated : {self.power_generated}W\n"
+        ret = ret + f"  Grid      : {shown(self.power_grid, 'W')}\n"
+        ret = ret + f"  Generated : {shown(self.power_generated, 'W')}\n"
         ret = ret + "\n"
         ret = ret + self._show_energy()
         ret = ret + "\n"
@@ -411,7 +415,7 @@ class Zappi(ExportMarginMixin, MeteredDevice):
             ret = (
                 ret + f"Smart boost setting: {hour:02d}:{minute:02d} add {amount}kWh\n"
             )
-        ret = ret + f"Minimum green level: {self.minimum_green_level}%\n"
+        ret = ret + f"Minimum green level: {shown(self.minimum_green_level, '%')}\n"
         ret = ret + f"Smartregs charge delay: {self.smartregs_charge_delay}\n"
         ret = ret + f"Being tampered with: {self.being_tampered_with}\n"
         ret = ret + self._show_export_margin()

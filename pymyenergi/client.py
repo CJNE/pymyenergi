@@ -33,6 +33,7 @@ from .harvi import Harvi
 from .hub import Hub
 from .libbi import Libbi
 from .values import as_str
+from .values import shown
 from .zappi import Zappi
 
 _LOGGER = logging.getLogger(__name__)
@@ -387,20 +388,31 @@ class MyenergiClient:
     async def show(self) -> str:
         """Refresh everything and return an overview of the site as text"""
         devices = await self.get_devices()
-        await self.refresh_history_today()
+        try:
+            await self.refresh_history_today()
+        except MyenergiException as err:
+            _LOGGER.warning("Could not read all energy of today: %s", err)
+        power = [
+            ("Home consumption", self.consumption_home, "W"),
+            ("Power grid", self.power_grid, "W"),
+            ("Power generation", self.power_generation, "W"),
+            ("Power EV charge", self.power_charging, "W"),
+            ("Power battery", self.power_battery, "W"),
+            ("Grid voltage", self.voltage_grid, "V"),
+            ("Grid frequency", self.frequency_grid, "Hz"),
+        ]
+        energy = [
+            ("Energy imported", self.energy_imported, "kWh"),
+            ("Energy exported", self.energy_exported, "kWh"),
+            ("Energy generated", self.energy_generated, "kWh"),
+            ("Energy green", self.energy_green, "kWh"),
+        ]
         out = f"Site name: {self.site_name}\n"
-        out = out + f"Home consumption             : {self.consumption_home}W\n"
-        out = out + f"Power grid                   : {self.power_grid}W\n"
-        out = out + f"Power generation             : {self.power_generation}W\n"
-        out = out + f"Power EV charge              : {self.power_charging}W\n"
-        out = out + f"Power battery                : {self.power_battery}W\n"
-        out = out + f"Grid voltage                 : {self.voltage_grid}V\n"
-        out = out + f"Grid frequency               : {self.frequency_grid}Hz\n"
+        for label, value, unit in power:
+            out = out + f"{label:<29}: {shown(value, unit)}\n"
         out = out + "\nToday\n"
-        out = out + f"Energy imported              : {self.energy_imported}kWh\n"
-        out = out + f"Energy exported              : {self.energy_exported}kWh\n"
-        out = out + f"Energy generated             : {self.energy_generated}kWh\n"
-        out = out + f"Energy green                 : {self.energy_green}kWh\n"
+        for label, value, unit in energy:
+            out = out + f"{label:<29}: {shown(value, unit)}\n"
         out = out + "\n"
         out = out + f"Hub serial number            : {self.serial_number}\n"
         out = out + f"Hub firmware version         : {self.firmware_version}\n"

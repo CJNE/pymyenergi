@@ -10,6 +10,7 @@ from .base_device import not_negative
 from .base_device import scaled
 from .export_margin import AppRead
 from .export_margin import ExportMarginMixin
+from .values import shown
 
 STATES = {
     0: "Off",
@@ -283,13 +284,13 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         if short_format:
             return ret
         ret = ret.center(80, "-") + "\n"
-        ret = ret + f"Libbi priority: {self.priority}\n"
-        ret = ret + f"Battery size: {self.battery_size}kWh\n"
-        ret = ret + f"Inverter size: {self.inverter_size}kW\n"
-        ret = ret + f"State of Charge: {self.state_of_charge}%\n"
-        ret = ret + f"Generating: {self.power_generated}W\n"
-        ret = ret + f"Grid: {self.power_grid}W\n"
-        ret = ret + f"Status: {self.status}\n"
+        ret = ret + f"Libbi priority: {shown(self.priority)}\n"
+        ret = ret + f"Battery size: {shown(self.battery_size, 'kWh')}\n"
+        ret = ret + f"Inverter size: {shown(self.inverter_size, 'kW')}\n"
+        ret = ret + f"State of Charge: {shown(self.state_of_charge, '%')}\n"
+        ret = ret + f"Generating: {shown(self.power_generated, 'W')}\n"
+        ret = ret + f"Grid: {shown(self.power_grid, 'W')}\n"
+        ret = ret + f"Status: {shown(self.status)}\n"
         ret = ret + "Local Mode: " + self.get_mode_description(self.local_mode) + "\n"
         ret = ret + "Charge from Grid: "
         if self.charge_from_grid is None:
@@ -304,8 +305,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         else:
             ret = ret + f"{self.charge_target}kWh\n"
         ret = ret + self._show_export_margin() + "\n"
-        for number, ct in enumerate(self.clamps, start=1):
-            ret = ret + f"CT {number} {ct.name} {ct.power}W phase {ct.phase}\n"
+        ret = ret + self._show_clamps()
         ret = ret + self._show_energy()
 
         if not self._connection.has_app_login:
