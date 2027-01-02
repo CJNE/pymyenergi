@@ -4,6 +4,7 @@ from abc import abstractmethod
 from collections import Counter
 from collections.abc import Callable
 from collections.abc import Hashable
+from collections.abc import Iterable
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
@@ -121,6 +122,11 @@ def not_negative(number: float | str, what: str) -> int:
     if float(number) < 0:
         raise ValueError(f"{what} can't be negative, got {number}")
     return int(number)
+
+
+def unknown_choice(what: str, names: Iterable[str], given: str) -> ValueError:
+    """The error for a mode or another choice that a device does not have."""
+    return ValueError(f"{what} must be one of {', '.join(names)}, got {given!r}")
 
 
 class BaseDevice(ABC):
@@ -310,7 +316,7 @@ class BaseDevice(ABC):
         response = await self._connection.get(url)
         rows = None
         if isinstance(response, dict):
-            rows = response.get(f"U{self.serial_number}")
+            rows = response.get(f"U{self._serialno}")
         if not isinstance(rows, list):
             raise unexpected_response(url, response)
         if raw_response:

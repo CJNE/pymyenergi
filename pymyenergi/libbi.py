@@ -9,6 +9,7 @@ from .app_read import AppRead
 from .base_device import MeteredDevice
 from .base_device import not_negative
 from .base_device import scaled
+from .base_device import unknown_choice
 from .export_margin import ExportMarginMixin
 from .values import shown
 
@@ -121,7 +122,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
 
     async def _refresh_app_settings(self) -> None:
         """Read charge from grid and the charge target from the app API."""
-        serial = str(self.serial_number)
+        serial = str(self._serialno)
         url = "/api/AccountAccess/LibbiMode?serialNo=" + serial
         changes = self._changes["charge_from_grid"]
         reply = await self._connection.get(url, oauth=True)
@@ -238,7 +239,9 @@ class Libbi(ExportMarginMixin, MeteredDevice):
 
     async def set_operating_mode(self, mode: str) -> bool:
         """Set operating mode"""
-        config = LIBBI_MODE_CONFIG[mode.capitalize()]
+        config = LIBBI_MODE_CONFIG.get(mode.capitalize())
+        if config is None:
+            raise unknown_choice("Mode", LIBBI_MODES, mode)
         await self._send_command(
             f"/cgi-libbi-mode-{self.prefix}{self._serialno}-{config['mode_int']}"
         )

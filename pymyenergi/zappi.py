@@ -1,3 +1,4 @@
+import logging
 import re
 from typing import Any
 
@@ -7,9 +8,13 @@ from . import ZAPPI
 from .base_device import MeteredDevice
 from .base_device import not_negative
 from .base_device import scaled
+from .base_device import unknown_choice
+from .exceptions import MyenergiException
 from .exceptions import UnsupportedCommand
 from .export_margin import ExportMarginMixin
 from .values import shown
+
+_LOGGER = logging.getLogger(__name__)
 
 CHARGE_MODES = ["None", "Fast", "Eco", "Eco+", "Stopped"]
 STA_STATUS = ["Unkn0", "Paused", "Unkn2", "Charging", "Boosting", "Completed"]
@@ -126,9 +131,12 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         super().__init__(connection, serialno, data)
 
     async def refresh(self) -> None:
-        """Refresh device data"""
+        """Refresh device data, and the boost timers when they can be read"""
         await super().refresh()
-        self.boost_data = await self.fetch_boost_data()
+        try:
+            self.boost_data = await self.fetch_boost_data()
+        except MyenergiException as err:
+            _LOGGER.debug("Could not read the boost timers: %s", err)
 
     async def refresh_extra(self) -> None:
         """Read the settings that only the app has, if there is an app login"""
@@ -442,6 +450,8 @@ class Zappi(ExportMarginMixin, MeteredDevice):
     async def stop_charge(self) -> bool:
         """Stop charge"""
         await self._send_mode_command("4-0-0-0000")
+        # Set local data if successful
+        self._data["zmo"] = CHARGE_MODES.index("Stopped")
         return True
 
     async def stop_boost(self) -> bool:
@@ -453,8 +463,7 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         """Set charge mode, one of Fast, Eco, Eco+ or Stopped"""
         # CHARGE_MODES[0] is the placeholder "None", which is not a mode
         if mode.capitalize() not in CHARGE_MODES[1:]:
-            modes = ", ".join(CHARGE_MODES[1:])
-            raise ValueError(f"Charge mode must be one of {modes}, got {mode!r}")
+            raise unknown_choice("Charge mode", CHARGE_MODES[1:], mode)
         mode_int = CHARGE_MODES.index(mode.capitalize())
         # A Zappi 3 ignores the command, but it may already be in this mode
         if self.is_zappi_3 and CHARGE_MODES[mode_int] == self.charge_mode:
@@ -486,9 +495,7 @@ class Zappi(ExportMarginMixin, MeteredDevice):
         """Set phase setting, can be set 1/3/auto"""
         phasesetting_int = PHASE_SETTING.get(phase)
         if phasesetting_int is None:
-            raise ValueError(
-                f"Phase setting must be one of 1, 3 or auto, got {phase!r}"
-            )
+            raise unknown_choice("Phase setting", PHASE_SETTING, phase)
         self._refuse_on_zappi_3()
         await self._send_command(
             f"/cgi-zappi-phase-setting-Z{self._serialno}-{phasesetting_int}"
