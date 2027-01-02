@@ -74,9 +74,17 @@ async def test_read_returns_the_content(method, args, url, content, expected):
     connection.get.assert_awaited_once_with(url, oauth=True)
 
 
-async def test_error_reply_raises():
-    """An error object instead of content is an error, not an empty result."""
-    connection = MockConnection({"status": False, "statustext": "nope"})
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"status": False, "statustext": "nope"},
+        {"status": False, "message": "no access", "content": None},
+        {"status": False, "message": "no access", "content": []},
+    ],
+)
+async def test_error_reply_raises(reply):
+    """A refused read is an error, not an empty result."""
+    connection = MockConnection(reply)
 
     with pytest.raises(MyenergiException):
         await Hub(connection).locations()

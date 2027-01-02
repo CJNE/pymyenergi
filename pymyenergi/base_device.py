@@ -200,7 +200,7 @@ class BaseDevice(ABC):
         return self._typed(key, as_bool)
 
     def _warn_unknown_value(self, key: str, value: Any) -> None:
-        """Warn when a value appears, not on every poll while it stays."""
+        """Warn once about each value, not on every poll."""
         seen = (key, repr(value))
         if seen in self._warned_values:
             return
@@ -443,13 +443,6 @@ class BaseDevice(ABC):
     @data.setter
     def data(self, value: dict[str, Any]) -> None:
         """Set all device data"""
-        # Forget warned values that are gone, to warn again when they come back.
-        # The old data counts too: a command may have replaced the value there.
-        self._warned_values = {
-            (key, seen)
-            for key, seen in self._warned_values
-            if repr(self._data.get(key)) == seen and repr(value.get(key)) == seen
-        }
         self._data = value
         self.is_vhub_enabled = as_bool(value.get("isVHubEnabled")) or False
         self.refresh_ct_groups()

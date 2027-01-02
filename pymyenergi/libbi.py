@@ -124,7 +124,6 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         """Read charge from grid and the charge target from the app API."""
         serial = str(self._serialno)
         url = "/api/AccountAccess/LibbiMode?serialNo=" + serial
-        changes = self._changes["charge_from_grid"]
         reply = await self._connection.get(url, oauth=True)
         try:
             enabled = reply["content"][serial]
@@ -133,10 +132,9 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         # The text "false" would read as enabled
         if not isinstance(enabled, bool):
             raise unexpected_response(url, reply)
-        self._keep_reading("charge_from_grid", enabled, changes)
+        self._extra_data["charge_from_grid"] = enabled
 
         url = "/api/AccountAccess/" + serial + "/LibbiChargeSetup"
-        changes = self._changes["charge_target"]
         reply = await self._connection.get(url, oauth=True)
         try:
             target = reply["content"]["energyTarget"]
@@ -148,7 +146,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
             isinstance(target, bool) or not isinstance(target, (int, float))
         ):
             raise unexpected_response(url, reply)
-        self._keep_reading("charge_target", target, changes)
+        self._extra_data["charge_target"] = target
 
     @property
     def kind(self) -> str:
@@ -262,7 +260,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         await self._app_write(
             f"/api/AccountAccess/LibbiMode?chargeFromGrid={charge_from_grid}&serialNo={self._serialno}"
         )
-        self._keep_change("charge_from_grid", charge_from_grid)
+        self._extra_data["charge_from_grid"] = charge_from_grid
         return True
 
     async def set_charge_target(self, charge_target: int) -> bool:
@@ -273,7 +271,7 @@ class Libbi(ExportMarginMixin, MeteredDevice):
         await self._app_write(
             f"/api/AccountAccess/{self._serialno}/TargetEnergy?targetEnergy={charge_target}"
         )
-        self._keep_change("charge_target", charge_target)
+        self._extra_data["charge_target"] = charge_target
         return True
 
     def show(self, short_format: bool = False) -> str:

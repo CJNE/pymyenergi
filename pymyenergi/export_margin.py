@@ -1,6 +1,5 @@
 """The export margin setting, which the Zappi and the Libbi share."""
 
-from collections import Counter
 from typing import Any
 
 # Callers may import both from here
@@ -29,24 +28,8 @@ class ExportMarginMixin(BaseDevice):
     ) -> None:
         # Settings read from the app; the hub does not send them
         self._extra_data: dict[str, Any] = {}
-        # How often each of them was changed from here
-        self._changes: Counter[str] = Counter()
         self._export_margin_read = AppRead("export margin")
         super().__init__(connection, serialno, data)
-
-    def _keep_change(self, setting: str, value: Any) -> None:
-        """Remember a setting that the app accepted."""
-        self._extra_data[setting] = value
-        self._changes[setting] += 1
-
-    def _keep_reading(self, setting: str, value: Any, changes: int) -> None:
-        """Remember a setting that was read, unless it was changed meanwhile.
-
-        `changes` is the number of changes when the read began. After a change
-        the answer may still hold the value from before it.
-        """
-        if self._changes[setting] == changes:
-            self._extra_data[setting] = value
 
     async def _refresh_export_margin(self) -> None:
         """Read the export margin from the app, if there is an app login.
@@ -57,7 +40,6 @@ class ExportMarginMixin(BaseDevice):
             await self._export_margin_read.run(self._read_export_margin)
 
     async def _read_export_margin(self) -> None:
-        changes = self._changes["exportMargin"]
         settings = await self.app_settings()
         # A reply of the wrong type leaves the margin unknown
         if not isinstance(settings, dict):
@@ -65,8 +47,7 @@ class ExportMarginMixin(BaseDevice):
         config = settings.get("config")
         if not isinstance(config, dict):
             config = {}
-        margin = as_int(config.get("exportMargin"))
-        self._keep_reading("exportMargin", margin, changes)
+        self._extra_data["exportMargin"] = as_int(config.get("exportMargin"))
 
     @property
     def export_margin(self) -> int | None:
@@ -98,5 +79,5 @@ class ExportMarginMixin(BaseDevice):
         # The app answers {"success": true, "commandId": "..."} (recorded 21 Dec 2026)
         if not isinstance(reply, dict) or reply.get("success") is not True:
             return False
-        self._keep_change("exportMargin", margin)
+        self._extra_data["exportMargin"] = margin
         return True
