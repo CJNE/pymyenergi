@@ -1,6 +1,5 @@
 from datetime import UTC
 from datetime import datetime
-from datetime import timedelta
 
 import pytest
 
@@ -8,12 +7,11 @@ from pymyenergi.zappi import Zappi
 
 
 @pytest.mark.parametrize(
-    ("minutes_ago", "gone"), [(None, False), (4, False), (6, True)]
+    ("missing_since", "gone"), [(None, False), (datetime.now(UTC), True)]
 )
-def test_a_device_is_gone_after_five_minutes(minutes_ago, gone):
-    """Callers ask the device, so they all use the same rule."""
+def test_a_device_is_gone_as_soon_as_it_is_missing(missing_since, gone):
+    """Its values are old from the first reply without it."""
     device = Zappi(None, 1)
-    if minutes_ago is not None:
-        device.missing_since = datetime.now(UTC) - timedelta(minutes=minutes_ago)
+    device.missing_since = missing_since
 
     assert device.is_gone is gone

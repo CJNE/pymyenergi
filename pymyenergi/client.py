@@ -110,7 +110,7 @@ class MyenergiClient:
         return self._firmware_version
 
     def _present_devices(self) -> list[BaseDevice]:
-        """The devices with values recent enough to use in totals."""
+        """The devices that the last reply held; the values of others are old."""
         return [device for device in self.get_devices_sync() if not device.is_gone]
 
     def _calculate_history_totals(self, from_date: datetime) -> None:

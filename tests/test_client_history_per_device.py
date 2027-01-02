@@ -1,6 +1,5 @@
 from datetime import UTC
 from datetime import datetime
-from datetime import timedelta
 
 import pytest
 
@@ -69,7 +68,7 @@ async def test_a_gone_device_is_not_asked_for_history():
     conn = SiteConnection()
     client = MyenergiClient(conn)
     await client.refresh()
-    client.devices[1].missing_since = datetime.now(UTC) - timedelta(minutes=6)
+    client.devices[1].missing_since = datetime.now(UTC)
 
     await client.refresh_history_today()
 
