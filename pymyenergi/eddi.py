@@ -1,6 +1,7 @@
 from . import EDDI
 from .base_device import MeteredDevice
 from .base_device import scaled
+from .base_device import unknown_choice
 from .exceptions import unexpected_response
 from .values import as_int
 
@@ -17,6 +18,14 @@ STATES = [
 ]
 BOOST_TARGETS = {"heater1": 1, "heater2": 2, "relay1": 11, "relay2": 12}
 EDDI_MODES = ["Stopped", "Normal"]
+
+
+def _target_code(target: str) -> int:
+    """The code of a heater or relay, from a name like "heater1" or "Heater 1"."""
+    code = BOOST_TARGETS.get(target.lower().replace(" ", ""))
+    if code is None:
+        raise unknown_choice("Target", BOOST_TARGETS, target)
+    return code
 
 
 class Eddi(MeteredDevice):
@@ -116,6 +125,8 @@ class Eddi(MeteredDevice):
 
     async def set_operating_mode(self, mode: str) -> bool:
         """Stopped or normal mode"""
+        if mode.capitalize() not in EDDI_MODES:
+            raise unknown_choice("Mode", EDDI_MODES, mode)
         mode_int = EDDI_MODES.index(mode.capitalize())
         await self._send_command(f"/cgi-eddi-mode-E{self._serialno}-{mode_int}")
         if mode_int == MODE_STOPPED:
@@ -127,7 +138,7 @@ class Eddi(MeteredDevice):
 
     async def manual_boost(self, target: str, time: int) -> bool:
         """Start manual boost of target for time minutes, less than 1 cancels"""
-        target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
+        target_int = _target_code(target)
         minutes = max(int(float(time)), 0)
         action = 10 if minutes >= 1 else 1
         await self._send_command(
@@ -137,7 +148,7 @@ class Eddi(MeteredDevice):
 
     async def set_heater_priority(self, target: str) -> bool:
         """Set which heater goes first"""
-        target_int = BOOST_TARGETS[target.lower().replace(" ", "")]
+        target_int = _target_code(target)
         # The command repeats the current `cpm`, which the hub gives when asked
         url = f"/cgi-set-heater-priority-E{self._serialno}"
         response = await self._send_command(url)
