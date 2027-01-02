@@ -222,8 +222,7 @@ class Connection:
         """Renew the app access token if it expired (or always, with force).
 
         Signs in first if that has not happened yet (lazy_app_login), and again
-        if the renewal is refused (the login expired or the password changed) or
-        myenergi has new signing keys, which only a new login reads.
+        if the renewal is refused (the login expired or the password changed).
         A refused password is not sent again by this connection.
         """
         with self._token_lock:
@@ -238,8 +237,7 @@ class Connection:
                         self.oauth.check_token()
                 except _COGNITO_ERRORS as err:
                     error = _app_login_error(err)
-                    new_keys = isinstance(err, IndexError)
-                    if not new_keys and not isinstance(error, WrongAppCredentials):
+                    if not isinstance(error, WrongAppCredentials):
                         raise error from err
                     self._app_login()
                     return
