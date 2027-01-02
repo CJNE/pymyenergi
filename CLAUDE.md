@@ -31,7 +31,7 @@ pymyenergi/
   zappi.py, eddi.py, harvi.py, libbi.py   one file per device
   values.py       turns a sent value into the declared type
   hub.py, tariff.py        account, energy provider and prices (app login)
-  export_margin.py         settings read from the app server
+  app_read.py, export_margin.py   when to read from the app server, the export margin
   exceptions.py   MyenergiException, WrongCredentials, TimeoutException
   cli.py          the `myenergi` command
 docs/             library.md, api.md, api-fields.md: what the API sends and means
@@ -51,7 +51,7 @@ codespell --ignore-words-list=ect --skip=tests/fixtures
 ```
 
 Before every push: tests and `mypy` pass, `ruff check` and `ruff format --check` are
-clean. CI runs the same on Python 3.12 and 3.13, plus codespell and zizmor.
+clean. CI runs the same on Python 3.12, 3.13 and 3.14, plus codespell and zizmor.
 
 ## Test-driven development (required)
 
