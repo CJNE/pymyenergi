@@ -109,3 +109,22 @@ async def test_a_device_list_of_another_shape_is_an_error(zappis):
         await client.refresh()
 
     assert client.devices == {}
+
+
+@pytest.mark.parametrize(
+    ("code", "text"),
+    [
+        (401, "UNAUTHORIZED"),
+        (404, "NOT_FOUND"),
+        (405, "MOBILE_ACCESS_DISABLED"),
+        (408, "VEHICLE_UNAVAILABLE"),
+        (423, "ACCOUNT_LOCKED"),
+        (429, "TOO_MANY_REQUESTS"),
+        (503, "SERVICE_MAINTENANCE"),
+        (504, "UPSTREAM_TIMEOUT"),
+        (300, "UNKNOWN_ERROR_300"),
+    ],
+)
+def test_an_http_status_has_a_text(code, text):
+    """Logs and the command line show this text."""
+    assert str(MyenergiException(code)) == text

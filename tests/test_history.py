@@ -2,6 +2,7 @@
 
 from datetime import UTC
 from datetime import datetime
+from datetime import timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -99,3 +100,33 @@ async def test_hours_and_minutes_ask_for_the_given_period():
 
     assert (await zappi.history_energy_minutes(start))["pv_total"] == 100
     zappi._connection.get.assert_awaited_with("/cgi-jday-Z1-2026-12-24-5-0-1440")
+
+
+async def test_energy_is_rounded_to_hundredths():
+    """A joule more or less does not show up as a long row of decimals."""
+    third = KWH // 3
+    fields = ["gep", "imp", "exp", "bcp1", "bdp1", "ive1", "ivi1", "pvp1", "h1b"]
+    rows = [dict.fromkeys(fields, third) | {"h1d": 2 * third, "pect1": third}]
+    libbi = device(Libbi, rows, {"ectt1": "Grid"})
+
+    totals = await libbi.history_energy_minutes(DAY)
+
+    assert totals.pop("device_green") == 0.67
+    assert totals.pop("device_total") == 1.0
+    assert set(totals.values()) == {0.33}
+
+
+async def test_without_a_start_the_period_ends_now():
+    """Leaving out the start gives the last minutes or hours."""
+    zappi = device(Zappi, [])
+    start = datetime.now(UTC) - timedelta(hours=48)
+
+    await zappi.history_energy_hours(None, 48)
+    await zappi.history_energy_minutes(None, 48 * 60)
+
+    urls = [call.args[0] for call in zappi._connection.get.await_args_list]
+    day = f"{start.year}-{start.month}-{start.day}"
+    assert urls == [
+        f"/cgi-jdayhour-Z1-{day}-{start.hour}-48",
+        f"/cgi-jday-Z1-{day}-{start.hour}-0-2880",
+    ]
