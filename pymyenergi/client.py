@@ -23,11 +23,12 @@ from . import HOUR
 from . import LIBBI
 from . import VOLTAGE_GRID
 from . import ZAPPI
+from .app_read import AppRead
 from .base_device import BaseDevice
 from .base_device import MeteredDevice
 from .base_device import add_power
+from .base_device import start_of_today
 from .eddi import Eddi
-from .export_margin import AppRead
 from .export_margin import ExportMarginMixin
 from .harvi import Harvi
 from .hub import Hub
@@ -93,7 +94,6 @@ class MyenergiClient:
         self._totals: dict[str, Any] = {}
         self._history_totals: dict[str, float | None] = {}
         self._firmware_version = ""
-        self._warned_no_serial = False
 
     @property
     def site_name(self) -> str:
@@ -253,8 +253,8 @@ class MyenergiClient:
             for kind, devices in grp.items():
                 if kind in DEVICE_TYPES:
                     for device_data in devices:
+                        # No command can reach a device without a serial number
                         if device_data.get("sno") is None:
-                            self._warn_no_serial(kind)
                             continue
                         seen.add(device_data["sno"])
                         await self._update_device(kind, device_data)
@@ -263,12 +263,6 @@ class MyenergiClient:
                     _LOGGER.debug("Unknown device type: %s", kind)
         self._mark_missing(seen)
         self._calculate_totals()
-
-    def _warn_no_serial(self, kind: str) -> None:
-        """Warn once about a device that cannot be told apart from others."""
-        if not self._warned_no_serial:
-            self._warned_no_serial = True
-            _LOGGER.warning("Left out a %s without a serial number", kind)
 
     async def _update_device(self, kind: str, device_data: dict[str, Any]) -> None:
         """Put new data in a device; a serial seen for the first time gets a new one"""
@@ -328,9 +322,7 @@ class MyenergiClient:
 
     async def refresh_history_today(self) -> None:
         """Refresh the energy since midnight UTC"""
-        today = datetime.now(UTC)
-        today = today.replace(hour=0, minute=0, second=0, microsecond=0)
-        return await self.refresh_history(today, 24, HOUR)
+        return await self.refresh_history(start_of_today(), 24, HOUR)
 
     async def refresh_history(
         self, from_date: datetime, how_long: int, resolution: str

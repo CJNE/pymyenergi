@@ -4,6 +4,7 @@ from abc import abstractmethod
 from collections import Counter
 from collections.abc import Callable
 from collections.abc import Hashable
+from collections.abc import Iterable
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
@@ -83,6 +84,11 @@ class CT:
         return "grid" in self._name.lower()
 
 
+def start_of_today() -> datetime:
+    """Midnight UTC, where the energy of today starts"""
+    return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def name_at(names: list[str], code: Any) -> str | None:
     """The name for a status code from the API, or None if the code is unknown."""
     if not isinstance(code, int):
@@ -116,6 +122,11 @@ def not_negative(number: float | str, what: str) -> int:
     if float(number) < 0:
         raise ValueError(f"{what} can't be negative, got {number}")
     return int(number)
+
+
+def unknown_choice(what: str, names: Iterable[str], given: str) -> ValueError:
+    """The error for a mode or another choice that a device does not have."""
+    return ValueError(f"{what} must be one of {', '.join(names)}, got {given!r}")
 
 
 class BaseDevice(ABC):
@@ -189,7 +200,7 @@ class BaseDevice(ABC):
         return self._typed(key, as_bool)
 
     def _warn_unknown_value(self, key: str, value: Any) -> None:
-        """Warn when a value appears, not on every poll while it stays."""
+        """Warn once about each value, not on every poll."""
         seen = (key, repr(value))
         if seen in self._warned_values:
             return
@@ -263,9 +274,7 @@ class BaseDevice(ABC):
 
     async def energy_today(self, raw_response: bool = False) -> Any:
         """Energy since midnight UTC, see fetch_history_data"""
-        today = datetime.now(UTC)
-        today = today.replace(hour=0, minute=0, second=0, microsecond=0)
-        return await self.history_energy_hours(today, 24, raw_response)
+        return await self.history_energy_hours(start_of_today(), 24, raw_response)
 
     async def history_energy_minutes(
         self,
@@ -307,7 +316,7 @@ class BaseDevice(ABC):
         response = await self._connection.get(url)
         rows = None
         if isinstance(response, dict):
-            rows = response.get(f"U{self.serial_number}")
+            rows = response.get(f"U{self._serialno}")
         if not isinstance(rows, list):
             raise unexpected_response(url, response)
         if raw_response:
@@ -434,13 +443,6 @@ class BaseDevice(ABC):
     @data.setter
     def data(self, value: dict[str, Any]) -> None:
         """Set all device data"""
-        # Forget warned values that are gone, to warn again when they come back.
-        # The old data counts too: a command may have replaced the value there.
-        self._warned_values = {
-            (key, seen)
-            for key, seen in self._warned_values
-            if repr(self._data.get(key)) == seen and repr(value.get(key)) == seen
-        }
         self._data = value
         self.is_vhub_enabled = as_bool(value.get("isVHubEnabled")) or False
         self.refresh_ct_groups()
@@ -476,6 +478,11 @@ class BaseDevice(ABC):
                 text += f" phase {ct.phase}"
             text += "\n"
         return text
+
+    def _show_name(self) -> str:
+        """Kind, serial number and name, the first words of show()"""
+        name = f" {self.name}" if self.name else ""
+        return f"{self.kind.capitalize()} S/N {self.serial_number}{name}"
 
     def __str__(self) -> str:
         return f"{self.kind} S/N: {self._serialno}"
